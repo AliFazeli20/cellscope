@@ -1,0 +1,1394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CellScope: explore single-cell gene expression</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+@view-transition{navigation:auto}
+:root{
+  --bg:#F6F7F9; --panel:#FFFFFF; --ink:#13202B; --muted:#4B5A68; --line:#D5DCE3; --stain:#1D5C7D; --stain-soft:#E4EEF4; --dot-lo:#D9E5EE; --dot-hi:#123F5E; --night:#07121C; --nt:#E8F0F6; --nm:#A9BCCB; --serif:"Source Serif 4", Georgia, "Times New Roman", serif;
+  --accent:#B5254F; --accent-soft:#F9E8EE; --on-accent:#FFFFFF;
+  --warn-bg:#FFF6E0; --warn-line:#E3A72F; --warn-ink:#6B4500;
+  color-scheme: light;
+}
+:root[data-theme="dark"]{
+  --bg:#0F161D; --panel:#16202A; --ink:#E7EDF2; --muted:#A4B2BF; --line:#2B3946; --stain:#8CC4E6; --stain-soft:#1B2B38; --dot-lo:#2A3B4A; --dot-hi:#8CC4E6;
+  --accent:#F07896; --accent-soft:#3A1824; --on-accent:#2A0B16;
+  --warn-bg:#2A2210; --warn-line:#B98A25; --warn-ink:#F2D08A;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F161D; --panel:#16202A; --ink:#E7EDF2; --muted:#A4B2BF; --line:#2B3946; --stain:#8CC4E6; --stain-soft:#1B2B38; --dot-lo:#2A3B4A; --dot-hi:#8CC4E6;
+    --accent:#F07896; --accent-soft:#3A1824; --on-accent:#2A0B16;
+    --warn-bg:#2A2210; --warn-line:#B98A25; --warn-ink:#F2D08A;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:Onest, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size:1rem; line-height:1.6;
+}
+h1,h2,h3,h4{margin:0; line-height:1.3}
+p{margin:0 0 10px}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.skip{position:absolute; left:-999px; top:8px; z-index:30; background:var(--accent); color:var(--on-accent); padding:8px 14px; border-radius:8px}
+.skip:focus{left:8px}
+
+/* header */
+.top{display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; padding:14px clamp(16px,4vw,32px); border-bottom:1px solid var(--line)}
+.top h1{font-size:1.4rem; font-weight:700; letter-spacing:-0.01em}
+.top .tag{margin:0; color:var(--muted)}
+.top-right{margin-left:auto; display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.chip-ds{font-size:.94rem; font-weight:600; padding:4px 12px; border-radius:999px; background:var(--accent-soft); color:var(--accent)}
+
+/* buttons */
+.btn{font:inherit; font-weight:600; min-height:40px; padding:6px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent); color:var(--on-accent); border-color:var(--accent)}
+.link{font:inherit; background:none; border:0; padding:4px 0; min-height:32px; display:inline-flex; align-items:center; color:var(--accent); cursor:pointer; text-decoration:underline}
+
+/* layout */
+.layout{display:grid; gap:28px; padding:24px clamp(16px,4vw,32px) 36px; max-width:1320px; margin:0 auto}
+@media (min-width:960px){ .layout{grid-template-columns:300px minmax(0,1fr)} }
+.rail{display:flex; flex-direction:column}
+@media (min-width:960px){
+  .rail{position:sticky; top:12px; align-self:start; max-height:calc(100vh - 24px); overflow:auto; padding-right:6px}
+}
+.group{padding:0 0 22px; margin:0 0 22px; border-bottom:1px solid var(--line)}
+.group:last-child{border-bottom:0; margin-bottom:0}
+.group h2{font-size:1.05rem; font-weight:700; margin-bottom:12px}
+
+/* gene search */
+.search{position:relative}
+.search input{width:100%; min-height:44px; font:inherit; padding:8px 12px; border-radius:10px; border:1px solid var(--muted); background:var(--panel); color:var(--ink)}
+#suggest{position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:10; margin:0; padding:4px; list-style:none; background:var(--panel); border:1px solid var(--line); border-radius:10px; max-height:260px; overflow:auto}
+#suggest li{padding:10px 12px; border-radius:8px; cursor:pointer; font-style:italic}
+#suggest li[aria-selected="true"], #suggest li:hover{background:var(--accent-soft)}
+#suggest li.none{cursor:default; font-style:normal; color:var(--muted)}
+#suggest li.none:hover{background:none}
+.msg{margin:8px 0 0; font-size:.94rem; color:var(--warn-ink); min-height:1.2em}
+.chips{list-style:none; margin:12px 0 8px; padding:0; display:flex; flex-wrap:wrap; gap:8px}
+.chip{display:inline-flex; align-items:center; gap:2px; padding:2px 2px 2px 12px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-weight:600; font-style:italic}
+.chip button{border:0; background:none; color:inherit; font-size:1.1rem; line-height:1; width:32px; height:32px; border-radius:50%; cursor:pointer}
+.chip button:hover{background:rgba(127,127,127,.2)}
+
+/* cell types and advanced */
+.ct-actions{display:flex; gap:16px; margin-bottom:4px}
+.ct{display:flex; align-items:center; gap:12px; min-height:38px; cursor:pointer}
+.ct input, .radio input{width:20px; height:20px; accent-color:var(--accent); flex:none}
+.ct span{flex:1}
+.ct small{color:var(--muted); font-size:.94rem; font-variant-numeric:tabular-nums}
+.ct small.few{color:var(--warn-ink); font-weight:600}
+.adv summary{font-weight:700; font-size:1.05rem}
+.radio{display:flex; gap:12px; min-height:40px; align-items:center; cursor:pointer}
+
+/* summaries */
+summary{cursor:pointer; min-height:36px; display:flex; align-items:center; gap:8px}
+summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+
+/* plot area */
+.plot-head{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin-bottom:6px}
+.plot-head h2{font-size:1.3rem; font-weight:700}
+.head-actions{display:flex; flex-wrap:wrap; align-items:center; gap:10px}
+.sub{margin:0 0 14px; color:var(--muted); max-width:72ch}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden}
+.seg button{font:inherit; font-weight:600; min-height:40px; padding:0 18px; border:0; background:var(--panel); color:var(--muted); cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent); color:var(--on-accent)}
+.plotwrap{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px}
+#plotScroll{overflow-x:auto}
+#plot{width:100%}
+.empty{padding:48px 16px; text-align:center; color:var(--muted)}
+
+/* guided example */
+.guide{margin:0 0 14px; padding:16px 20px; border:1px solid var(--accent); border-radius:12px; background:var(--accent-soft)}
+.guide-head{display:flex; align-items:center; justify-content:space-between; gap:12px}
+.guide-step{margin:0; color:var(--accent); font-weight:700; font-size:.94rem}
+.guide h3{font-size:1.15rem; margin:4px 0 8px}
+.guide-answer{margin:12px 0; padding:12px 14px; background:var(--panel); border-left:3px solid var(--accent); border-radius:0 8px 8px 0}
+.guide-answer p:last-child{margin-bottom:0}
+.guide-nav{display:flex; flex-wrap:wrap; gap:10px; margin-top:12px}
+.guide .fine{margin:12px 0 0}
+
+/* explain this dot */
+.explain{margin:16px 0 0; padding:16px 20px; border:1px solid var(--accent); border-radius:12px; background:var(--panel)}
+.explain-head{display:flex; align-items:flex-start; justify-content:space-between; gap:12px}
+.explain h3{font-size:1.1rem}
+.explain h3 small{display:block; color:var(--muted); font-weight:400; font-size:.94rem}
+.explain ul{padding-left:20px; margin:10px 0 8px}
+.explain li{margin:6px 0}
+.explain .watch{list-style:none; margin:10px 0; padding:10px 14px; border-left:3px solid var(--warn-line); background:var(--warn-bg); color:var(--warn-ink); border-radius:0 8px 8px 0}
+.explain .watch li{margin:4px 0}
+.explain .fine{margin:6px 0 0}
+
+/* key under the plot */
+.key{display:flex; flex-wrap:wrap; align-items:center; gap:8px 22px; margin:16px 2px 6px}
+.key .k{white-space:nowrap}
+.sizes{display:inline-flex; align-items:center; gap:14px; color:var(--muted); font-size:.94rem}
+.lg{display:inline-flex; align-items:center; gap:6px}
+.dot{display:inline-block; border-radius:50%; background:var(--muted); opacity:.8}
+.dot.ring{background:none; border:1.5px solid var(--muted)}
+details.defs{margin:0 2px 8px}
+details.defs summary{color:var(--accent); font-weight:600}
+details.defs .inner{padding:4px 0 8px; max-width:75ch; color:var(--muted)}
+.fine{color:var(--muted); font-size:.94rem}
+
+/* notes */
+.notes{margin:18px 0 0; padding:14px 18px; border-left:3px solid var(--warn-line); background:var(--warn-bg); color:var(--warn-ink); border-radius:0 10px 10px 0}
+.notes p{margin:0 0 8px}
+.notes p:last-child{margin-bottom:0}
+.notes ul{margin:6px 0 0; padding-left:20px}
+.notes .fine{color:inherit; opacity:.9}
+
+/* learn row and panels */
+.learnrow{display:flex; flex-wrap:wrap; gap:10px; margin-top:28px}
+.learn{font:inherit; font-weight:600; min-height:44px; padding:0 18px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer}
+.learn.primary{border-color:var(--accent)}
+.learn:hover{border-color:var(--accent)}
+.learn[aria-expanded="true"]{background:var(--accent-soft); border-color:var(--accent); color:var(--accent)}
+.panel{margin-top:16px; padding:20px 22px; border:1px solid var(--line); border-radius:12px; background:var(--panel); max-width:82ch}
+.panel h3{font-size:1.15rem; margin-bottom:10px}
+.panel ul.plain{padding-left:20px; margin:0 0 12px}
+.panel li{margin:6px 0}
+.panel details.more{margin:8px 0}
+.panel details.more summary{color:var(--accent); font-weight:600}
+.example{margin-top:16px; padding:14px 16px; border:1px solid var(--line); border-radius:10px; background:var(--bg)}
+.example h4{font-size:1rem; margin-bottom:6px}
+
+/* gene cards (accordion) */
+.gcards{display:grid; gap:8px; margin:12px 0}
+.gcard{border:1px solid var(--line); border-radius:10px; background:var(--bg)}
+.gcard summary{padding:6px 14px; flex-wrap:wrap; gap:4px 12px}
+.gcard summary i{font-weight:700; font-size:1.05rem}
+.gcard .full{color:var(--muted); font-size:.94rem}
+.gcard .body{padding:0 14px 14px}
+.gcard .src{color:var(--muted); font-size:.94rem; margin:8px 0 0}
+.links{padding-left:20px; margin:8px 0 0}
+
+/* about data */
+dl.meta{display:grid; grid-template-columns:max-content 1fr; gap:8px 20px; margin:10px 0}
+dl.meta dt{color:var(--muted)}
+dl.meta dd{margin:0; overflow-wrap:anywhere}
+.tbv{color:var(--warn-ink); background:var(--warn-bg); padding:1px 10px; border-radius:6px}
+
+/* table view */
+#tableWrap{overflow-x:auto}
+table.expr{border-collapse:collapse; width:100%; min-width:520px}
+table.expr caption{text-align:left; padding:8px 12px 12px; color:var(--muted); font-size:.94rem}
+table.expr th, table.expr td{padding:10px 12px; border-top:1px solid var(--line); text-align:left; vertical-align:top}
+table.expr td{padding:4px}
+table.expr thead th{border-top:0; border-bottom:2px solid var(--line)}
+table.expr .sub2{display:block; color:var(--muted); font-size:.94rem; font-weight:400}
+table.expr .v{display:block; font-weight:700; font-variant-numeric:tabular-nums}
+table.expr .s{display:block; color:var(--muted); font-size:.94rem; font-variant-numeric:tabular-nums}
+.cellbtn{display:block; width:100%; min-height:48px; font:inherit; color:inherit; text-align:left; background:none; border:0; border-radius:8px; padding:6px 8px; cursor:pointer}
+.cellbtn:hover{background:var(--accent-soft)}
+table.expr td.sel .cellbtn{background:var(--accent-soft); box-shadow:inset 0 0 0 2px var(--accent)}
+
+footer{padding:22px clamp(16px,4vw,32px) 36px; color:var(--muted); font-size:.94rem; border-top:1px solid var(--line); max-width:1320px; margin:0 auto}
+footer p{margin:4px 0; max-width:90ch}
+
+/* landing-page look */
+html{scroll-padding-top:80px}
+h1,h2,h3{font-family:var(--serif); font-weight:600; letter-spacing:-.01em}
+.top{position:sticky; top:0; z-index:20; padding-block:10px; background:radial-gradient(120% 260% at 80% 0,#10283A 0,var(--night) 70%); border-bottom:1px solid rgba(255,255,255,.1); color:var(--nt)}
+.top h1{margin:0}
+.top a.brand{font:600 1.4rem var(--serif); color:var(--nt); text-decoration:none}
+.top .tag{color:var(--nm)}
+.top .back{color:var(--nm); text-decoration:none; font-weight:500}
+.top .back:hover{color:var(--nt)}
+.top .chip-ds{background:rgba(232,240,246,.12); color:var(--nt)}
+.top .btn{background:transparent; color:var(--nt); border-color:rgba(232,240,246,.45)}
+.top .btn:hover{border-color:var(--nt)}
+.top :focus-visible{outline-color:var(--nt)}
+@media (min-width:960px){.rail{top:84px; max-height:calc(100vh - 100px)}}
+.group h2{font-size:1.1rem}
+.plot-head h2{font-size:1.6rem}
+.plotwrap{border-radius:14px; padding:14px 12px 8px}
+.key{padding:14px 18px; background:var(--stain-soft); border-radius:12px}
+.guide{border-color:var(--stain); background:var(--stain-soft)}
+.guide-step{color:var(--stain)}
+.guide-answer{border-left-color:var(--stain)}
+.explain{border-color:var(--stain); border-radius:14px}
+a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
+.ct .cm{width:10px; height:10px; border-radius:50%; flex:none}
+@media (prefers-reduced-motion:no-preference){.plotwrap,.explain,.guide{animation:rise .5s ease both}}
+@keyframes rise{from{opacity:0; transform:translateY(10px)}}
+
+/* second pass: richer look */
+.hero{background:radial-gradient(120% 260% at 80% 0,#10283A 0,var(--night) 70%); color:var(--nt); padding:clamp(28px,5vw,56px) clamp(16px,4vw,32px) clamp(26px,4vw,40px)}
+.hero-in{max-width:1320px; margin:0 auto}
+.eyebrow{margin:0 0 10px; font-size:.85rem; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:#F07896}
+.hero h2{font-size:clamp(1.9rem,4.4vw,3rem); line-height:1.12; color:var(--nt); max-width:20ch; margin:0 0 12px}
+.hero-p{color:var(--nm); font-size:1.1rem; max-width:52ch; margin:0 0 24px}
+.stats{display:flex; flex-wrap:wrap; gap:14px 44px; margin-bottom:22px}
+.stats div{display:flex; flex-direction:column}
+.stats b{font:600 clamp(1.7rem,3.4vw,2.3rem)/1.1 var(--serif); font-variant-numeric:tabular-nums}
+.stats span{color:var(--nm); font-size:.92rem}
+.pills{display:flex; flex-wrap:wrap; gap:8px}
+.pill{display:inline-flex; align-items:center; gap:8px; padding:5px 13px 5px 10px; border-radius:999px; background:rgba(232,240,246,.08); border:1px solid rgba(232,240,246,.18); font-size:.92rem}
+.pill i{width:10px; height:10px; border-radius:50%}
+.layout{padding-top:32px}
+.plotwrap{position:relative; border-radius:18px; box-shadow:0 24px 48px -32px rgba(7,18,28,.5)}
+.plotwrap::before{content:""; position:absolute; inset:0 0 auto 0; height:4px; border-radius:18px 18px 0 0; background:linear-gradient(90deg,#0072B2 0 20%,#009E73 0 40%,#E69F00 0 60%,#D55E00 0 80%,#CC79A7 0)}
+.ramp{display:inline-block; width:90px; height:10px; border-radius:6px; vertical-align:middle; margin-left:8px; background:linear-gradient(90deg,var(--dot-lo),var(--stain))}
+.ct{padding:2px 10px; border-radius:10px; transition:background .15s}
+.ct:has(input:checked){background:var(--stain-soft)}
+@media (prefers-reduced-motion:no-preference){
+  .hero-in>*{animation:rise .5s cubic-bezier(.2,.7,.2,1) both}
+  .hero-in>:nth-child(2){animation-delay:.05s} .hero-in>:nth-child(3){animation-delay:.1s} .hero-in>:nth-child(4){animation-delay:.15s} .hero-in>:nth-child(5){animation-delay:.2s}
+  .group{animation:rise .45s cubic-bezier(.2,.7,.2,1) both}
+  .btn,.learn,.seg button{transition:transform .15s cubic-bezier(.2,.7,.2,1),box-shadow .15s,border-color .15s}
+  .btn:hover,.learn:hover{transform:translateY(-1px); box-shadow:0 8px 18px -10px rgba(7,18,28,.55)}
+}
+
+/* collapsible, pinned controls */
+.titlebar{display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px}
+.railbtn{display:inline-flex; align-items:center; gap:8px}
+.railhide{align-self:flex-end; margin-bottom:6px}
+@media (min-width:960px){
+  .layout.rail-closed{grid-template-columns:0 minmax(0,1fr); column-gap:0}
+  .layout.rail-closed .rail{visibility:hidden; opacity:0; overflow:hidden}
+}
+@media (max-width:959px){.layout.rail-closed .rail{display:none}}
+@media (prefers-reduced-motion:no-preference){
+  .layout{transition:grid-template-columns .28s cubic-bezier(.2,.7,.2,1)}
+  .rail{transition:opacity .2s ease}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the plot</a>
+
+<header class="top">
+  <h1><a class="brand" href="index.html">CellScope</a></h1>
+  <p class="tag">Explore gene expression, cell type by cell type.</p>
+  <div class="top-right">
+    <a class="back" href="index.html">&larr; Overview</a>
+    <a class="back" href="canvas.html">Business model</a>
+    <span class="chip-ds" id="dsChip">Demo dataset</span>
+  </div>
+</header>
+
+<section class="hero" aria-label="Introduction">
+  <div class="hero-in">
+    <p class="eyebrow">Interactive explorer</p>
+    <h2>Which genes are active in which cells?</h2>
+    <p class="hero-p">Choose genes, choose cell types, then read the chart one dot at a time.</p>
+    <div class="stats" id="stats"></div>
+    <div class="pills" id="heroTypes" aria-label="Cell types and their colours"></div>
+  </div>
+</section>
+
+<div class="layout" id="layout">
+  <aside class="rail" id="rail" aria-label="Plot controls">
+    <button type="button" class="link railhide" data-rail-toggle>Hide controls</button>
+    <section class="group">
+      <h2>Genes</h2>
+      <div class="search">
+        <label for="geneInput" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search for a gene</label>
+        <input id="geneInput" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Add a gene, e.g. CD8A"
+               role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list">
+        <ul id="suggest" role="listbox" hidden></ul>
+      </div>
+      <p id="geneMsg" class="msg" aria-live="polite"></p>
+      <ul id="chips" class="chips" aria-label="Genes in the plot"></ul>
+      <button type="button" class="link" id="resetGenes">Reset to the default genes</button>
+    </section>
+
+    <section class="group">
+      <h2>Cell types</h2>
+      <div class="ct-actions">
+        <button type="button" class="link" id="ctAll">Select all</button>
+        <button type="button" class="link" id="ctNone">Clear</button>
+      </div>
+      <div id="ctList"></div>
+    </section>
+
+    <section class="group">
+      <details class="adv">
+        <summary>Color scale (advanced)</summary>
+        <label class="radio">
+          <input type="radio" name="mode" value="gene" checked>
+          <span>Compare within each gene</span>
+        </label>
+        <label class="radio">
+          <input type="radio" name="mode" value="real">
+          <span>Real values (shared scale)</span>
+        </label>
+      </details>
+    </section>
+  </aside>
+
+  <main id="main">
+    <div class="plot-head">
+      <div class="titlebar">
+        <button type="button" class="btn railbtn" id="railBtn" data-rail-toggle aria-controls="rail" aria-expanded="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>Controls</button>
+        <h2 id="plotTitle">Dot plot</h2>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn primary" id="guideBtn" hidden>Try a guided example</button>
+        <div class="seg" role="group" aria-label="Choose a view">
+          <button type="button" id="viewPlot" aria-pressed="true">Plot</button>
+          <button type="button" id="viewTable" aria-pressed="false">Table</button>
+        </div>
+      </div>
+    </div>
+    <p class="sub">Each dot is one gene in one cell type. Click a dot for a plain-language summary. Exact values are in the Table view.</p>
+
+    <section id="guide" class="guide" hidden role="region" aria-label="Guided example"></section>
+
+    <div class="plotwrap">
+      <div id="plotScroll"><div id="plot" role="img" aria-label="Dot plot of gene expression by cell type"></div></div>
+      <div id="tableWrap" tabindex="0" role="region" aria-label="Expression table (scrollable)" hidden></div>
+      <div id="plotEmpty" class="empty" hidden></div>
+    </div>
+
+    <section id="explain" class="explain" hidden role="region" aria-live="polite" aria-label="Plain-language summary of the selected dot"></section>
+
+    <div class="key">
+      <span class="k"><strong>Hue</strong> = cell type</span><span class="k"><strong>Shade</strong> = average level <i class="ramp"></i></span>
+      <span class="k"><strong>Size</strong> = % of cells with a count</span>
+      <span class="sizes" id="sizes" aria-hidden="true"></span>
+    </div>
+    <details class="defs">
+      <summary>Exact definitions</summary>
+      <div class="inner" id="defsBody"></div>
+    </details>
+
+    <section id="notes" class="notes" hidden aria-label="Data notes"></section>
+
+    <div class="learnrow">
+      <button type="button" class="learn primary" aria-expanded="false" aria-controls="panel-read">How to read this plot</button>
+      <button type="button" class="learn" aria-expanded="false" aria-controls="panel-cards">About the genes</button>
+      <button type="button" class="learn" aria-expanded="false" aria-controls="panel-data">About the data</button>
+    </div>
+
+    <div id="panel-read" class="panel" hidden>
+      <h3>How to read this plot</h3>
+      <ul class="plain">
+        <li>Each row is a cell type. Each column is a gene.</li>
+        <li><strong>Hue</strong> is the cell type. <strong>Shade</strong> is the average level (deeper = higher). <strong>Size</strong> is how many cells have the gene. Read both.</li>
+        <li>A hollow ring means no cell of that type had a count.</li>
+        <li>Click any dot for a plain-language summary of that gene in that cell type.</li>
+      </ul>
+      <details class="more">
+        <summary>More cautions</summary>
+        <ul class="plain">
+          <li>No dot means “not detected”, not “not expressed”.</li>
+          <li>A difference between two cell types does not say why they differ.</li>
+          <li>Values depend on how the data were normalized.</li>
+          <li>Dot size also depends on sequencing depth.</li>
+          <li>Cell type labels can be uncertain.</li>
+        </ul>
+      </details>
+      <div id="example" class="example" hidden></div>
+    </div>
+    <div id="panel-cards" class="panel" hidden></div>
+    <div id="panel-data" class="panel" hidden></div>
+  </main>
+</div>
+
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- settings ---------- */
+  var DEFAULT_GENES = ['CD3E', 'IL7R', 'MS4A1', 'CD79A', 'NKG7', 'LYZ'];
+  var R1_MIN_CELLS = 50;   // rule of thumb for the prototype
+  var R3_MIN_PCT = 10;     // rule of thumb for the prototype
+  var MAX_GENES = 20;
+  var MAX_DOT = 34;        // px diameter at 100%
+  var FONT = 'Onest, system-ui, sans-serif';
+  var CELLCOL = { T: '#0072B2', B: '#009E73', NK: '#E69F00', M: '#D55E00', D: '#CC79A7' };
+  function mixHex(a, b, t) {
+    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+    function ch(s) { return ('0' + Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t).toString(16)).slice(-2); }
+    return '#' + ch(16) + ch(8) + ch(0);
+  }
+  function shade(base, q, T, dark) {
+    q = Math.max(0, Math.min(1, q));
+    var lo = mixHex(base, T.panel, dark ? .78 : .82), hi = dark ? mixHex(base, '#FFFFFF', .2) : mixHex(base, '#000000', .22);
+    return mixHex(lo, hi, q);
+  }
+  function typeColor(n) {
+    n = n.toLowerCase();
+    var k = /dendritic/.test(n) ? 'D' : /mono/.test(n) ? 'M' : /^nk|nk cell/.test(n) ? 'NK' : /^b cell|^b /.test(n) ? 'B' : /\bt\b|t cell|cd4|cd8/.test(n) ? 'T' : null;
+    return k ? CELLCOL[k] : null;
+  }
+
+  /* ---------- gene cards (descriptive, sourced) ---------- */
+  var CARDS = {
+    CD3E: {
+      name: 'CD3 epsilon subunit of T-cell receptor complex',
+      text: ['Encodes the CD3-epsilon polypeptide. Together with CD3-gamma, CD3-delta, CD3-zeta and the T-cell receptor chains, it forms the T-cell receptor–CD3 complex.'],
+      ncbi: '916', uniprot: 'P07766', sources: 'NCBI Gene (RefSeq summary)'
+    },
+    IL7R: {
+      name: 'interleukin 7 receptor (also known as CD127)',
+      text: ['Encodes a receptor for interleukin 7 (IL-7).'],
+      ncbi: '3575', uniprot: 'P16871', sources: 'NCBI Gene (RefSeq summary)'
+    },
+    MS4A1: {
+      name: 'membrane spanning 4-domains A1 (also known as CD20)',
+      text: ['Encodes a surface molecule of B lymphocytes. RefSeq describes a role in the development and differentiation of B cells into plasma cells.'],
+      ncbi: '931', uniprot: 'P11836', sources: 'NCBI Gene (RefSeq summary)'
+    },
+    CD79A: {
+      name: 'CD79a molecule (Ig-alpha)',
+      text: ['Encodes Ig-alpha, a component of the B-cell antigen receptor. Together with Ig-beta it is needed for the receptor’s expression and function.'],
+      ncbi: '973', uniprot: 'P11912', sources: 'NCBI Gene (RefSeq summary)'
+    },
+    NKG7: {
+      name: 'natural killer cell granule protein 7',
+      text: [
+        'NCBI annotates this gene as involved in natural killer cell degranulation and cytotoxicity. These annotations are inferred from similarity to other proteins.',
+        'The Human Protein Atlas lists its RNA expression as group-enriched in γδ T, NK, memory CD8 T, naive CD8 T and MAIT cells.'
+      ],
+      ncbi: '4818', uniprot: 'Q16617', sources: 'NCBI Gene (GO annotations), Human Protein Atlas'
+    },
+    LYZ: {
+      name: 'lysozyme',
+      text: ['Encodes human lysozyme. Its natural substrate is the peptidoglycan of bacterial cell walls.'],
+      ncbi: '4069', uniprot: 'P61626', sources: 'NCBI Gene (RefSeq summary)'
+    }
+  };
+
+  /* ---------- state ---------- */
+  var DATA = null, META = {};
+  var GENE_KEYS = [], GENE_UP = [], GENE_MAP = new Map();
+  var state = { genes: [], types: new Set(), mode: 'gene', view: 'plot', explain: null, guide: null };
+  var sugItems = [], sugIndex = -1;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function isTBV(v) { return typeof v === 'string' && v.indexOf('TO_VERIFY') !== -1; }
+  function dotSize(p) { return p <= 0 ? 0 : Math.max(4, MAX_DOT * Math.sqrt(p / 100)); }
+  function reducedMotion() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+  /* ---------- theme ---------- */
+  function currentTheme() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t) return t;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function updateThemeBtn() {
+  }
+  function themeColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function g(n) { return cs.getPropertyValue(n).trim(); }
+    return { ink: g('--ink'), muted: g('--muted'), line: g('--line'), accent: g('--accent'), lo: g('--dot-lo'), hi: g('--dot-hi'), panel: g('--panel') };
+  }
+
+  /* ---------- loading ---------- */
+  function fetchJSON(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error(url + ' (HTTP ' + r.status + ')');
+      return r.json();
+    });
+  }
+
+  function showFatal(msg) {
+    $('#plotScroll').hidden = true;
+    $('#tableWrap').hidden = true;
+    var e = $('#plotEmpty');
+    e.hidden = false;
+    e.innerHTML = msg;
+  }
+
+  function load() {
+    if (typeof Plotly === 'undefined') {
+      showFatal('The plotting library did not load. Check your internet connection and reload the page.');
+      return;
+    }
+    fetchJSON('dotplot_web.json').then(function (d) {
+      DATA = d;
+      return fetchJSON('metadata.json').catch(function () { return {}; });
+    }).then(function (m) {
+      META = m || {};
+      init();
+    }).catch(function (err) {
+      showFatal('Could not load the data file.<br>Open this page through a local server: in the <code>web</code> folder run <code>py -m http.server 8000</code>, then open <code>http://localhost:8000</code>. Make sure <code>dotplot_web.json</code> is in the same folder.<br><small>' + esc(err.message) + '</small>');
+    });
+  }
+
+  function init() {
+    GENE_KEYS = Object.keys(DATA.genes);
+    GENE_KEYS.forEach(function (k) {
+      var u = k.toUpperCase();
+      GENE_UP.push(u);
+      if (!GENE_MAP.has(u)) GENE_MAP.set(u, k);
+    });
+    state.genes = DEFAULT_GENES.filter(function (g) { return DATA.genes[g]; });
+    DATA.cell_types.forEach(function (_, i) { state.types.add(i); });
+
+    var total = DATA.n_cells.reduce(function (a, b) { return a + b; }, 0);
+    $('#dsChip').textContent = 'Demo dataset: PBMC 3k · ' + total.toLocaleString('en-US') + ' cells';
+    $('#stats').innerHTML = [[total.toLocaleString('en-US'), 'cells'], [DATA.cell_types.length, 'cell types'], [GENE_KEYS.length.toLocaleString('en-US'), 'genes']].map(function (x) {
+      return '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>';
+    }).join('');
+    $('#heroTypes').innerHTML = DATA.cell_types.map(function (t) {
+      var c = typeColor(t);
+      return '<span class="pill"><i style="background:' + (c || 'var(--nm)') + '"></i>' + esc(t) + '</span>';
+    }).join('');
+
+    // the guided example needs these genes and cell types
+    var guideOk = ['CD3E', 'MS4A1', 'CD79A', 'LYZ'].every(function (g) { return !!DATA.genes[g]; }) &&
+      DATA.cell_types.indexOf('B cells') >= 0 && DATA.cell_types.indexOf('CD14+ Monocytes') >= 0;
+    $('#guideBtn').hidden = !guideOk;
+
+    buildCellTypes();
+    renderKey();
+    renderDefs();
+    bindControls();
+    renderExample();
+    renderDataPanel();
+    renderAll();
+  }
+
+  /* ---------- controls ---------- */
+  function buildCellTypes() {
+    $('#ctList').innerHTML = DATA.cell_types.map(function (t, i) {
+      var n = DATA.n_cells[i];
+      var few = n < R1_MIN_CELLS;
+      return '<label class="ct"><input type="checkbox" value="' + i + '" checked>' +
+        '<i class="cm" style="' + (typeColor(t) ? 'background:' + typeColor(t) : 'border:1.5px solid var(--muted)') + '"></i><span>' + esc(t) + '</span>' +
+        '<small class="' + (few ? 'few' : '') + '">' + n + (few ? ' · few cells' : '') + '</small></label>';
+    }).join('');
+  }
+
+  function bindControls() {
+    var input = $('#geneInput');
+
+    input.addEventListener('input', function () { setMsg(''); updateSuggest(input.value); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (!sugItems.length) updateSuggest(input.value); moveSug(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); moveSug(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); submitInput(); }
+      else if (e.key === 'Escape') { closeSuggest(); }
+    });
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.search')) closeSuggest();
+    });
+    $('#suggest').addEventListener('mousedown', function (e) {
+      var li = e.target.closest('li[data-sym]');
+      if (li) { e.preventDefault(); addGenes([li.getAttribute('data-sym')], []); }
+    });
+
+    $('#chips').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-remove]');
+      if (!b) return;
+      var g = b.getAttribute('data-remove');
+      state.genes = state.genes.filter(function (x) { return x !== g; });
+      setMsg('');
+      renderAll();
+    });
+
+    $('#resetGenes').addEventListener('click', function () {
+      state.genes = DEFAULT_GENES.filter(function (g) { return DATA.genes[g]; });
+      setMsg('');
+      renderAll();
+    });
+
+    $('#ctList').addEventListener('change', function (e) {
+      var cb = e.target;
+      if (!cb || cb.type !== 'checkbox') return;
+      var i = parseInt(cb.value, 10);
+      if (cb.checked) state.types.add(i); else state.types.delete(i);
+      render(); renderNotesAndTitle();
+    });
+    $('#ctAll').addEventListener('click', function () { setAllTypes(true); });
+    $('#ctNone').addEventListener('click', function () { setAllTypes(false); });
+
+    $$('input[name="mode"]').forEach(function (r) {
+      r.addEventListener('change', function () { if (r.checked) { state.mode = r.value; render(); } });
+    });
+
+    $$('[data-rail-toggle]').forEach(function (b) {
+      b.addEventListener('click', function () { setRail($('#layout').classList.contains('rail-closed')); });
+    });
+    try { if (localStorage.getItem('cs-rail') === 'closed') setRail(false, true); } catch (e) {}
+
+    $('#viewPlot').addEventListener('click', function () { setView('plot'); });
+    $('#viewTable').addEventListener('click', function () { setView('table'); });
+
+    $('#tableWrap').addEventListener('click', function (e) {
+      var b = e.target.closest('.cellbtn');
+      if (!b) return;
+      setExplain(b.getAttribute('data-g'), parseInt(b.getAttribute('data-t'), 10));
+    });
+    $('#explain').addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) clearExplain();
+    });
+
+    $('#guideBtn').addEventListener('click', startGuide);
+    $('#guide').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-guide]');
+      if (!b) return;
+      var a = b.getAttribute('data-guide');
+      if (a === 'reveal') revealGuide();
+      else if (a === 'next') nextStep();
+      else if (a === 'back') prevStep();
+      else if (a === 'exit') exitGuide();
+    });
+
+    $$('.learn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var wasOpen = btn.getAttribute('aria-expanded') === 'true';
+        $$('.learn').forEach(function (b) {
+          b.setAttribute('aria-expanded', 'false');
+          document.getElementById(b.getAttribute('aria-controls')).hidden = true;
+        });
+        if (!wasOpen) {
+          btn.setAttribute('aria-expanded', 'true');
+          document.getElementById(btn.getAttribute('aria-controls')).hidden = false;
+        }
+      });
+    });
+
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onChange = function () { updateThemeBtn(); render(); };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+    }
+    updateThemeBtn();
+  }
+
+  function setRail(open, quiet) {
+    $('#layout').classList.toggle('rail-closed', !open);
+    $('#railBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+    try { localStorage.setItem('cs-rail', open ? 'open' : 'closed'); } catch (e) {}
+    if (!quiet) {
+      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 320);
+      if (!open) $('#railBtn').focus();
+    }
+  }
+
+  function syncViewButtons() {
+    $('#viewPlot').setAttribute('aria-pressed', state.view === 'plot' ? 'true' : 'false');
+    $('#viewTable').setAttribute('aria-pressed', state.view === 'table' ? 'true' : 'false');
+  }
+
+  function setView(v) {
+    state.view = v;
+    syncViewButtons();
+    render();
+  }
+
+  function setAllTypes(on) {
+    state.types = new Set();
+    if (on) DATA.cell_types.forEach(function (_, i) { state.types.add(i); });
+    $$('#ctList input').forEach(function (cb) { cb.checked = on; });
+    render(); renderNotesAndTitle();
+  }
+
+  function setMsg(t) { $('#geneMsg').textContent = t || ''; }
+
+  /* set the whole plot state at once and update every control */
+  function applyState(o) {
+    state.genes = o.genes.slice();
+    state.types = new Set(Array.from(o.types));
+    state.mode = o.mode;
+    state.view = o.view;
+    state.explain = o.explain || null;
+    $$('#ctList input').forEach(function (cb) { cb.checked = state.types.has(parseInt(cb.value, 10)); });
+    $$('input[name="mode"]').forEach(function (r) { r.checked = (r.value === state.mode); });
+    setMsg('');
+    syncViewButtons();
+    renderAll();
+  }
+
+  /* ---------- gene search ---------- */
+  function updateSuggest(q) {
+    q = q.trim().toUpperCase();
+    sugItems = []; sugIndex = -1;
+    if (!q || /[\s,;]/.test(q)) { closeSuggest(); return; }
+    var i;
+    for (i = 0; i < GENE_KEYS.length && sugItems.length < 8; i++) {
+      if (GENE_UP[i].indexOf(q) === 0) sugItems.push(GENE_KEYS[i]);
+    }
+    for (i = 0; i < GENE_KEYS.length && sugItems.length < 8; i++) {
+      if (GENE_UP[i].indexOf(q) > 0) sugItems.push(GENE_KEYS[i]);
+    }
+    paintSuggest(q);
+  }
+
+  function paintSuggest(q) {
+    var ul = $('#suggest'), input = $('#geneInput');
+    if (!sugItems.length) {
+      ul.innerHTML = '<li class="none">No gene matches “' + esc(q || input.value.trim()) + '”</li>';
+    } else {
+      ul.innerHTML = sugItems.map(function (g, i) {
+        var added = state.genes.indexOf(g) !== -1;
+        return '<li role="option" id="sg-' + i + '" data-sym="' + esc(g) + '" aria-selected="' + (i === sugIndex) + '">' +
+          esc(g) + (added ? ' <small style="font-style:normal;color:var(--muted)">(in plot)</small>' : '') + '</li>';
+      }).join('');
+    }
+    ul.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    if (sugIndex >= 0) input.setAttribute('aria-activedescendant', 'sg-' + sugIndex);
+    else input.removeAttribute('aria-activedescendant');
+  }
+
+  function closeSuggest() {
+    $('#suggest').hidden = true;
+    var input = $('#geneInput');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    sugItems = []; sugIndex = -1;
+  }
+
+  function moveSug(d) {
+    if (!sugItems.length) return;
+    if (sugIndex < 0) sugIndex = d > 0 ? 0 : sugItems.length - 1;
+    else sugIndex = (sugIndex + d + sugItems.length) % sugItems.length;
+    paintSuggest();
+  }
+
+  function submitInput() {
+    var input = $('#geneInput');
+    var raw = input.value.trim();
+    if (!raw) return;
+    var tokens = raw.split(/[\s,;]+/).filter(Boolean);
+    if (tokens.length === 1 && sugIndex >= 0) { addGenes([sugItems[sugIndex]], []); return; }
+    var found = [], missing = [];
+    tokens.forEach(function (t) {
+      var g = GENE_MAP.get(t.toUpperCase());
+      if (g) found.push(g); else missing.push(t);
+    });
+    if (tokens.length === 1 && !found.length && sugItems.length) { addGenes([sugItems[0]], []); return; }
+    addGenes(found, missing);
+  }
+
+  function addGenes(list, missing) {
+    var added = [], dup = [], full = false;
+    list.forEach(function (g) {
+      if (state.genes.indexOf(g) !== -1) dup.push(g);
+      else if (state.genes.length >= MAX_GENES) full = true;
+      else { state.genes.push(g); added.push(g); }
+    });
+    var parts = [];
+    if (missing.length) parts.push('Not found in this dataset: ' + missing.join(', ') + '. Gene symbols are not case-sensitive.');
+    if (dup.length) parts.push(dup.join(', ') + (dup.length > 1 ? ' are' : ' is') + ' already in the plot.');
+    if (full) parts.push('The plot holds up to ' + MAX_GENES + ' genes. Remove one to add another.');
+    setMsg(parts.join(' '));
+    if (added.length) {
+      $('#geneInput').value = '';
+      closeSuggest();
+      renderAll();
+    } else if (dup.length) {
+      closeSuggest();
+    }
+  }
+
+  /* ---------- rendering ---------- */
+  function renderAll() {
+    renderChips();
+    render();
+    renderNotesAndTitle();
+    renderCards();
+  }
+
+  function renderChips() {
+    $('#chips').innerHTML = state.genes.map(function (g) {
+      return '<li class="chip">' + esc(g) + '<button type="button" data-remove="' + esc(g) + '" aria-label="Remove ' + esc(g) + '">×</button></li>';
+    }).join('');
+  }
+
+  function selectedTypes() {
+    return DATA.cell_types.map(function (_, i) { return i; }).filter(function (i) { return state.types.has(i); });
+  }
+
+  function renderKey() {
+    var html = '<span class="lg"><i class="dot ring" style="width:8px;height:8px"></i>0%</span>';
+    [1, 10, 25, 50, 100].forEach(function (p) {
+      var d = Math.round(dotSize(p));
+      html += '<span class="lg"><i class="dot" style="width:' + d + 'px;height:' + d + 'px"></i>' + p + '%</span>';
+    });
+    $('#sizes').innerHTML = html;
+  }
+
+  function renderDefs() {
+    var norm = META.normalization;
+    $('#defsBody').innerHTML =
+      '<p><strong>Shade: mean expression.</strong> The hue only shows the cell type; a deeper shade means a higher average. The average of the log-normalized values over all cells of that type, zeros included.</p>' +
+      '<p><strong>Size: expression fraction.</strong> The percent of cells of that type with a raw count of at least 1.</p>' +
+      (norm && !isTBV(norm) ? '<p><strong>Normalization.</strong> ' + esc(norm) + '</p>' : '') +
+      '<p><strong>Color scale.</strong> In “Compare within each gene” mode, each gene’s colors run from its lowest to its highest value among the cell types shown, so colors can’t be compared between genes. Hover over a dot, or use the Table view, for the real values.</p>';
+  }
+
+  function render() {
+    if (!DATA) return;
+    var genes = state.genes, types = selectedTypes();
+    var plotScroll = $('#plotScroll'), tableWrap = $('#tableWrap'), empty = $('#plotEmpty');
+
+    // drop a selected dot that is no longer on screen
+    if (state.explain && (state.genes.indexOf(state.explain.gene) === -1 || !state.types.has(state.explain.ti))) {
+      state.explain = null;
+    }
+
+    if (!genes.length || !types.length) {
+      try { Plotly.purge($('#plot')); } catch (e) {}
+      plotScroll.hidden = true;
+      tableWrap.hidden = true;
+      empty.hidden = false;
+      empty.textContent = !genes.length
+        ? 'No genes selected. Search for a gene on the left, or reset to the default genes.'
+        : 'No cell types selected. Tick at least one cell type on the left.';
+      renderExplain();
+      return;
+    }
+    empty.hidden = true;
+
+    if (state.view === 'table') {
+      plotScroll.hidden = true;
+      tableWrap.hidden = false;
+      renderTable(genes, types);
+      markTableSelection();
+    } else {
+      tableWrap.hidden = true;
+      plotScroll.hidden = false;
+      drawPlot(genes, types);
+    }
+    renderExplain();
+  }
+
+  function drawPlot(genes, types) {
+    var plotEl = $('#plot');
+    var T = themeColors();
+    var yLabels = types.map(function (i) { return DATA.cell_types[i] + ' (n=' + DATA.n_cells[i] + ')'; });
+    var yText = types.map(function (i, k) { var c = typeColor(DATA.cell_types[i]); return (c ? '<span style="color:' + c + '">●</span> ' : '') + yLabels[k]; });
+    var det = { x: [], y: [], size: [], color: [], hue: [], cd: [] };
+    var zero = { x: [], y: [], cd: [] };
+    var rawMax = 0;
+
+    genes.forEach(function (g) {
+      var rec = DATA.genes[g];
+      var means = types.map(function (i) { return rec.mean[i]; });
+      var mn = Math.min.apply(null, means), mx = Math.max.apply(null, means);
+      types.forEach(function (ti, k) {
+        var mean = rec.mean[ti], pct = rec.pct[ti], n = DATA.n_cells[ti];
+        if (mean > rawMax) rawMax = mean;
+        var notes = [];
+        if (n < R1_MIN_CELLS) notes.push('few cells in this type');
+        if (pct < R3_MIN_PCT) notes.push('detected in fewer than ' + R3_MIN_PCT + '% of cells');
+        var note = notes.length ? '<br><i>Note: ' + notes.join('; ') + '</i>' : '';
+        var cd = [g, DATA.cell_types[ti], mean.toFixed(2), pct.toFixed(1), n, note, ti];
+        if (pct <= 0) {
+          zero.x.push(g); zero.y.push(yLabels[k]); zero.cd.push(cd);
+        } else {
+          det.x.push(g); det.y.push(yLabels[k]); det.size.push(dotSize(pct)); det.cd.push(cd); det.hue.push(typeColor(DATA.cell_types[ti]) || T.hi);
+          det.color.push(state.mode === 'gene' ? (mx > mn ? (mean - mn) / (mx - mn) : 0) : mean);
+        }
+      });
+    });
+
+    var scaled = state.mode === 'gene';
+    var hover = '<b>%{customdata[0]}</b> in %{customdata[1]}<br>' +
+      'Mean expression: %{customdata[2]}<br>' +
+      'Cells with count ≥ 1: %{customdata[3]}%<br>' +
+      'Cells in this type: %{customdata[4]}%{customdata[5]}<br><i>Click for a summary</i><extra></extra>';
+
+    var colorbar = {
+      title: { text: scaled ? 'Mean expression<br>(scaled per gene)' : 'Mean expression<br>(log-normalized)', side: 'top', font: { size: 12, color: T.ink } },
+      thickness: 14, len: 0.7, outlinewidth: 0, tickfont: { size: 12, color: T.muted }
+    };
+    if (scaled) { colorbar.tickvals = [0, 1]; colorbar.ticktext = ['lowest', 'highest']; }
+
+    var dark = currentTheme() === 'dark';
+    var fills = det.color.map(function (v, i) { return shade(det.hue[i], scaled ? v : v / (rawMax || 1), T, dark); });
+    var edges = det.hue.map(function (h) { return shade(h, 1, T, dark); });
+    var detTrace = {
+      type: 'scatter', mode: 'markers', x: det.x, y: det.y, customdata: det.cd, name: '', showlegend: false,
+      marker: {
+        size: det.size, sizemode: 'diameter', color: fills,
+        
+        line: { color: edges, width: 1.4 }
+      },
+      hovertemplate: hover
+    };
+    var zeroTrace = {
+      type: 'scatter', mode: 'markers', x: zero.x, y: zero.y, customdata: zero.cd, name: '', showlegend: false,
+      marker: { symbol: 'circle-open', size: 8, color: T.muted, line: { color: T.muted, width: 1.4 } },
+      opacity: 0.9, hovertemplate: hover
+    };
+    var traces = [detTrace, zeroTrace];
+
+    // ring around the selected dot
+    var ex = state.explain;
+    if (ex) {
+      var kk = types.indexOf(ex.ti);
+      if (kk >= 0 && genes.indexOf(ex.gene) >= 0) {
+        var sp = DATA.genes[ex.gene].pct[ex.ti];
+        var ring = Math.max((sp > 0 ? dotSize(sp) : 8) + 12, 20);
+        traces.push({
+          type: 'scatter', mode: 'markers', x: [ex.gene], y: [yLabels[kk]], hoverinfo: 'skip', showlegend: false,
+          marker: { symbol: 'circle-open', size: ring, color: T.accent, line: { color: T.accent, width: 3 } }
+        });
+      }
+    }
+
+    var layout = {
+      height: Math.max(380, types.length * 54 + 100),
+      margin: { l: 10, r: 10, t: 10, b: 20 },
+      paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+      font: { family: FONT, size: 13, color: T.ink },
+      hoverlabel: { bgcolor: '#07121C', bordercolor: T.accent, font: { family: FONT, size: 14, color: '#E8F0F6' } },
+      dragmode: false,
+      xaxis: {
+        type: 'category', categoryorder: 'array', categoryarray: genes,
+        tickmode: 'array', tickvals: genes, ticktext: genes.map(function (g) { return '<i>' + g + '</i>'; }),
+        range: [-0.6, genes.length - 0.4], automargin: true, fixedrange: true,
+        gridcolor: T.line, zeroline: false, showline: false, tickfont: { size: 14 }
+      },
+      yaxis: {
+        type: 'category', categoryorder: 'array', categoryarray: yLabels, tickmode: 'array', tickvals: yLabels, ticktext: yText,
+        range: [yLabels.length - 0.4, -0.6], automargin: true, fixedrange: true,
+        gridcolor: T.line, zeroline: false, showline: false, tickfont: { size: 13 }
+      }
+    };
+    var config = {
+      responsive: true, displaylogo: false, displayModeBar: 'hover',
+      modeBarButtonsToRemove: ['select2d', 'lasso2d', 'zoom2d', 'pan2d', 'zoomIn2d', 'zoomOut2d', 'autoScale2d', 'resetScale2d'],
+      toImageButtonOptions: { format: 'png', filename: 'cellscope_dotplot', scale: 2 }
+    };
+
+    plotEl.setAttribute('aria-label', 'Dot plot of ' + genes.length + ' genes across ' + types.length + ' cell types. Use the Table view for exact values.');
+    plotEl.style.minWidth = Math.max(0, genes.length * 66 + 260) + 'px';
+    Plotly.react(plotEl, traces, layout, config).then(function () {
+      if (plotEl.removeAllListeners) plotEl.removeAllListeners('plotly_click');
+      plotEl.on('plotly_click', onDotClick);
+    });
+  }
+
+  function onDotClick(ev) {
+    var pt = ev && ev.points && ev.points[0];
+    if (!pt || !pt.customdata) return;
+    setExplain(pt.customdata[0], pt.customdata[6]);
+  }
+
+  function renderTable(genes, types) {
+    var anyLow = false;
+    var head = '<tr><th scope="col">Cell type</th>' + genes.map(function (g) {
+      return '<th scope="col"><i>' + esc(g) + '</i></th>';
+    }).join('') + '</tr>';
+    var rows = types.map(function (ti) {
+      var n = DATA.n_cells[ti], few = n < R1_MIN_CELLS;
+      var cells = genes.map(function (g) {
+        var m = DATA.genes[g].mean[ti], p = DATA.genes[g].pct[ti];
+        var low = p < R3_MIN_PCT;
+        if (low) anyLow = true;
+        return '<td><button type="button" class="cellbtn" data-g="' + esc(g) + '" data-t="' + ti + '" aria-pressed="false" ' +
+          'aria-label="Explain ' + esc(g) + ' in ' + esc(DATA.cell_types[ti]) + ': mean ' + m.toFixed(2) + ', ' + p.toFixed(1) + '% of cells">' +
+          '<span class="v">' + m.toFixed(2) + '</span><span class="s">' + p.toFixed(1) + '% of cells' + (low ? ' †' : '') + '</span></button></td>';
+      }).join('');
+      return '<tr><th scope="row">' + esc(DATA.cell_types[ti]) +
+        '<span class="sub2">n = ' + n + (few ? ' · few cells' : '') + '</span></th>' + cells + '</tr>';
+    }).join('');
+    $('#tableWrap').innerHTML =
+      '<table class="expr"><caption>For each gene and cell type: mean expression (bold) and the percent of cells with a count of at least 1.' +
+      (anyLow ? ' † means fewer than ' + R3_MIN_PCT + '% of cells.' : '') + ' Select a value for a plain-language summary.</caption>' +
+      '<thead>' + head + '</thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function markTableSelection() {
+    var ex = state.explain;
+    $$('#tableWrap .cellbtn').forEach(function (b) {
+      var on = !!ex && b.getAttribute('data-g') === ex.gene && parseInt(b.getAttribute('data-t'), 10) === ex.ti;
+      b.parentNode.classList.toggle('sel', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /* ---------- explain this dot (statistics only, no biology) ---------- */
+  function rankOf(values, idx) {
+    var v = values[idx], higher = 0, tie = false;
+    for (var i = 0; i < values.length; i++) {
+      if (i === idx) continue;
+      if (values[i] > v) higher++;
+      else if (values[i] === v) tie = true;
+    }
+    return { rank: higher + 1, tie: tie };
+  }
+  function ordinal(n) {
+    var s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  }
+  function rankPhrase(r) { return r.rank === 1 ? 'the highest' : 'the ' + ordinal(r.rank) + ' highest'; }
+
+  function setExplain(g, ti) {
+    if (!DATA.genes[g] || isNaN(ti) || state.genes.indexOf(g) === -1 || !state.types.has(ti)) return;
+    state.explain = { gene: g, ti: ti };
+    if (state.view === 'table') { markTableSelection(); renderExplain(); } else { render(); }
+    var box = $('#explain');
+    if (!box.hidden) box.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
+
+  function clearExplain() {
+    state.explain = null;
+    if (state.view === 'table') { markTableSelection(); renderExplain(); } else { render(); }
+  }
+
+  function renderExplain() {
+    var box = $('#explain'), ex = state.explain;
+    if (!ex || !DATA) { box.hidden = true; box.innerHTML = ''; return; }
+    var rec = DATA.genes[ex.gene], ti = ex.ti;
+    var types = selectedTypes(), M = types.length, pos = types.indexOf(ti);
+    if (!rec || pos < 0) { box.hidden = true; box.innerHTML = ''; return; }
+
+    var mean = rec.mean[ti], pct = rec.pct[ti], n = DATA.n_cells[ti], name = DATA.cell_types[ti];
+    var facts = [], watch = [], rm = null, rp = null;
+
+    if (pct <= 0) {
+      facts.push('None of the ' + n + ' cells had a count for this gene. Average level: ' + mean.toFixed(2) + '.');
+    } else {
+      facts.push('About ' + Math.max(1, Math.round(pct / 100 * n)) + ' of ' + n + ' cells (' + pct.toFixed(1) +
+        '%) had a count of at least 1. Average level: ' + mean.toFixed(2) + '.');
+    }
+
+    if (M > 1) {
+      var means = types.map(function (i) { return rec.mean[i]; });
+      var pcts = types.map(function (i) { return rec.pct[i]; });
+      rm = rankOf(means, pos);
+      rp = rankOf(pcts, pos);
+      facts.push('Among the ' + M + ' cell types shown, this is ' + rankPhrase(rm) + ' for average level and ' +
+        rankPhrase(rp) + ' for the share of cells with a count.' + (rm.tie || rp.tie ? ' Some values are tied.' : ''));
+      if (rm.rank > 1) {
+        var best = pos;
+        means.forEach(function (v, i) { if (v > means[best]) best = i; });
+        facts.push('Highest average level: ' + esc(DATA.cell_types[types[best]]) + ' (' + means[best].toFixed(2) + ').');
+      }
+    } else {
+      facts.push('Only one cell type is shown, so there is nothing to compare. Tick more cell types on the left.');
+    }
+
+    if (n < R1_MIN_CELLS) {
+      watch.push('Few cells: ' + esc(name) + ' has only ' + n + ' cells here, so these values can shift a lot if a few cells differ.');
+    }
+    if (pct < R3_MIN_PCT) {
+      watch.push('Low detection: fewer than ' + R3_MIN_PCT + '% of cells have a count, so more than ' + (100 - R3_MIN_PCT) +
+        '% of cells contribute a zero to the average.');
+    }
+    if (M >= 3 && rm && rp) {
+      var third = Math.ceil(M / 3);
+      if (rp.rank <= third && rm.rank > M - third) {
+        watch.push('Relatively many cells have a count, but the average level is relatively low. Size and color measure different things.');
+      } else if (rp.rank > M - third && rm.rank <= third) {
+        watch.push('Relatively few cells have a count, but the average level is relatively high. Size and color measure different things.');
+      }
+    }
+
+    box.innerHTML =
+      '<div class="explain-head"><h3><i>' + esc(ex.gene) + '</i> in ' + esc(name) + '<small>' + n + ' cells in this type</small></h3>' +
+      '<button type="button" class="btn" data-close="1">Close</button></div>' +
+      '<ul>' + facts.map(function (f) { return '<li>' + f + '</li>'; }).join('') + '</ul>' +
+      (watch.length ? '<ul class="watch">' + watch.map(function (w) { return '<li>' + w + '</li>'; }).join('') + '</ul>' : '') +
+      '<p class="fine">This summarizes the data in the plot. It does not say why the values differ or what the cells are doing. Hints use simple rules of thumb.</p>';
+    box.hidden = false;
+  }
+
+  /* ---------- guided example (questions + answers built from the data) ---------- */
+  function tn(i) { return esc(DATA.cell_types[i]); }
+  function fm(rec, i) { return rec.mean[i].toFixed(2); }
+  function fp(rec, i) { return rec.pct[i].toFixed(0); }
+  function topTypes(g) {
+    var rec = DATA.genes[g];
+    return DATA.cell_types.map(function (_, i) { return i; }).sort(function (a, b) { return rec.mean[b] - rec.mean[a]; });
+  }
+  function allTypeSet() {
+    var s = new Set();
+    DATA.cell_types.forEach(function (_, i) { s.add(i); });
+    return s;
+  }
+
+  function answerStep1() {
+    var g = 'CD3E', rec = DATA.genes[g], t = topTypes(g);
+    var html = '<p>For <i>' + g + '</i>, the highest average levels are in <strong>' + tn(t[0]) + '</strong> (' +
+      fm(rec, t[0]) + ', ' + fp(rec, t[0]) + '% of cells) and <strong>' + tn(t[1]) + '</strong> (' +
+      fm(rec, t[1]) + ', ' + fp(rec, t[1]) + '% of cells).' +
+      (t[2] !== undefined ? ' The next one is ' + tn(t[2]) + ' (' + fm(rec, t[2]) + ').' : '') + '</p>' +
+      '<p>Color shows the average level. Size shows how many cells have a count. You can compare rows by both.</p>';
+    return { html: html, select: null };
+  }
+
+  function answerStep2() {
+    var a = DATA.genes.MS4A1, b = DATA.genes.CD79A;
+    var ta = topTypes('MS4A1')[0], tb = topTypes('CD79A')[0];
+    var step1Top = topTypes('CD3E').slice(0, 2);
+    var html;
+    if (ta === tb) {
+      html = '<p>Both <i>MS4A1</i> (' + fm(a, ta) + ') and <i>CD79A</i> (' + fm(b, tb) +
+        ') have their highest average level in <strong>' + tn(ta) + '</strong>.</p>';
+    } else {
+      html = '<p><i>MS4A1</i> is highest in <strong>' + tn(ta) + '</strong> (' + fm(a, ta) + ') and <i>CD79A</i> in <strong>' +
+        tn(tb) + '</strong> (' + fm(b, tb) + ').</p>';
+    }
+    var overlap = step1Top.indexOf(ta) !== -1 || step1Top.indexOf(tb) !== -1;
+    html += '<p>' + (overlap
+      ? 'At least one of these overlaps with the top rows for <i>CD3E</i>.'
+      : 'These are different rows from the top rows for <i>CD3E</i>.') +
+      ' Different genes can peak in different cell types, and a dot plot lets you compare that at a glance.</p>';
+    return { html: html, select: null };
+  }
+
+  function answerStep3() {
+    var rec = DATA.genes.LYZ;
+    var b = DATA.cell_types.indexOf('B cells'), mo = DATA.cell_types.indexOf('CD14+ Monocytes');
+    var differs = rec.pct[b] >= 20 && rec.mean[b] < rec.mean[mo];
+    var html = '<p>In B cells, ' + fp(rec, b) + '% of cells have an <i>LYZ</i> count, and the average level is ' + fm(rec, b) +
+      '. In CD14+ Monocytes the average is ' + fm(rec, mo) + ' (' + fp(rec, mo) + '% of cells).' +
+      (differs ? ' So size and color can tell different stories: read both.' : '') + '</p>' +
+      '<p>The ring marks the <i>LYZ</i> dot in B cells, and the summary below the plot explains it. ' +
+      'The plot shows what was detected, not why.</p>';
+    return { html: html, select: { gene: 'LYZ', ti: b } };
+  }
+
+  var GUIDE_STEPS = [
+    { genes: ['CD3E'], title: 'Read one gene',
+      q: 'Look at the <i>CD3E</i> column. Which cell types have the biggest, darkest dots?',
+      answer: answerStep1 },
+    { genes: ['CD3E', 'MS4A1', 'CD79A'], title: 'Compare genes',
+      q: 'Now <i>MS4A1</i> and <i>CD79A</i> are added. Which cell type stands out for them? Is it the same as for <i>CD3E</i>?',
+      answer: answerStep2 },
+    { genes: ['CD3E', 'MS4A1', 'CD79A', 'LYZ'], title: 'Size and color',
+      q: 'Now <i>LYZ</i> is added. Compare its dots in B cells and in CD14+ Monocytes. Do size and color tell the same story?',
+      answer: answerStep3 }
+  ];
+
+  function startGuide() {
+    state.guide = {
+      step: 0, revealed: false, answerHtml: '',
+      prev: {
+        genes: state.genes.slice(), types: new Set(Array.from(state.types)),
+        mode: state.mode, view: state.view, explain: state.explain
+      }
+    };
+    $('#guideBtn').hidden = true;
+    goStep(0);
+  }
+
+  function goStep(i) {
+    var g = state.guide;
+    g.step = i; g.revealed = false; g.answerHtml = '';
+    var s = GUIDE_STEPS[i];
+    applyState({
+      genes: s.genes.filter(function (x) { return DATA.genes[x]; }),
+      types: allTypeSet(), mode: 'gene', view: 'plot', explain: null
+    });
+    renderGuide('title');
+  }
+
+  function revealGuide() {
+    var g = state.guide;
+    if (!g) return;
+    var res = GUIDE_STEPS[g.step].answer();
+    g.revealed = true;
+    g.answerHtml = res.html;
+    if (res.select) { state.explain = { gene: res.select.gene, ti: res.select.ti }; render(); }
+    renderGuide('answer');
+  }
+
+  function nextStep() {
+    var g = state.guide;
+    if (!g) return;
+    if (g.step < GUIDE_STEPS.length - 1) goStep(g.step + 1); else closeGuide();
+  }
+
+  function prevStep() {
+    var g = state.guide;
+    if (g && g.step > 0) goStep(g.step - 1);
+  }
+
+  function closeGuide() {
+    state.guide = null;
+    $('#guideBtn').hidden = false;
+    renderGuide();
+    $('#guideBtn').focus();
+  }
+
+  function exitGuide() {
+    var g = state.guide;
+    if (!g) return;
+    var prev = g.prev;
+    state.guide = null;
+    applyState(prev);
+    $('#guideBtn').hidden = false;
+    renderGuide();
+    $('#guideBtn').focus();
+  }
+
+  function renderGuide(focus) {
+    var box = $('#guide'), g = state.guide;
+    if (!g) { box.hidden = true; box.innerHTML = ''; return; }
+    var s = GUIDE_STEPS[g.step], n = GUIDE_STEPS.length, last = g.step === n - 1;
+    box.innerHTML =
+      '<div class="guide-head"><p class="guide-step">Guided example · Step ' + (g.step + 1) + ' of ' + n + '</p>' +
+      '<button type="button" class="link" data-guide="exit">Exit and restore my plot</button></div>' +
+      '<h3 id="guideTitle" tabindex="-1">' + esc(s.title) + '</h3>' +
+      '<p>' + s.q + '</p>' +
+      (g.revealed
+        ? '<div id="guideAnswer" class="guide-answer" tabindex="-1">' + g.answerHtml + '</div>'
+        : '<button type="button" class="btn" data-guide="reveal">Show what the plot says</button>') +
+      '<div class="guide-nav">' +
+        (g.step > 0 ? '<button type="button" class="btn" data-guide="back">Back</button>' : '') +
+        '<button type="button" class="btn primary" data-guide="next">' + (last ? 'Finish' : 'Next step') + '</button>' +
+      '</div>' +
+      '<p class="fine">This describes the demo dataset. It does not prove what any cell is, or why the values differ.</p>';
+    box.hidden = false;
+    if (focus === 'title') $('#guideTitle').focus();
+    else if (focus === 'answer') $('#guideAnswer').focus();
+  }
+
+  function renderNotesAndTitle() {
+    var genes = state.genes, types = selectedTypes();
+    $('#plotTitle').textContent = genes.length + (genes.length === 1 ? ' gene' : ' genes') + ' across ' +
+      types.length + (types.length === 1 ? ' cell type' : ' cell types');
+
+    var box = $('#notes'), parts = [];
+
+    var small = types.filter(function (i) { return DATA.n_cells[i] < R1_MIN_CELLS; });
+    if (small.length && genes.length) {
+      var names = small.map(function (i) { return esc(DATA.cell_types[i]) + ' (' + DATA.n_cells[i] + ')'; }).join(', ');
+      parts.push('<p><strong>Few cells:</strong> ' + names + ' ' + (small.length > 1 ? 'have' : 'has') +
+        ' fewer than ' + R1_MIN_CELLS + ' cells. Their values can shift a lot if a few cells differ.</p>');
+    }
+
+    var low = [], total = genes.length * types.length;
+    genes.forEach(function (g) {
+      types.forEach(function (ti) {
+        var p = DATA.genes[g].pct[ti];
+        if (p < R3_MIN_PCT) low.push({ g: g, t: DATA.cell_types[ti], p: p });
+      });
+    });
+    if (low.length) {
+      var shown = low.slice(0, 40).map(function (x) {
+        return '<li><i>' + esc(x.g) + '</i> in ' + esc(x.t) + ': ' + x.p.toFixed(1) + '%</li>';
+      }).join('');
+      var more = low.length > 40 ? '<li>… and ' + (low.length - 40) + ' more</li>' : '';
+      parts.push('<p><strong>Low detection:</strong> ' + low.length + ' of ' + total + ' dots have fewer than ' + R3_MIN_PCT + '% of cells with a count.</p>' +
+        '<details><summary>Show which dots</summary><ul>' + shown + more + '</ul></details>');
+    }
+
+    if (parts.length) {
+      box.innerHTML = parts.join('') +
+        '<p class="fine">Guidance, not conclusions. The cut-offs (' + R1_MIN_CELLS + ' cells, ' + R3_MIN_PCT + '%) are rules of thumb for this prototype.</p>';
+      box.hidden = false;
+    } else {
+      box.innerHTML = '';
+      box.hidden = true;
+    }
+  }
+
+  function renderExample() {
+    var box = $('#example');
+    var rec = DATA.genes.LYZ;
+    var b = DATA.cell_types.indexOf('B cells');
+    var mo = DATA.cell_types.indexOf('CD14+ Monocytes');
+    if (!rec || b < 0 || mo < 0 || !(rec.pct[b] >= 20 && rec.mean[b] < rec.mean[mo])) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<h4>Example: <i>LYZ</i></h4>' +
+      '<p>In B cells, ' + rec.pct[b].toFixed(0) + '% of cells have an <i>LYZ</i> count, but the average is ' + rec.mean[b].toFixed(2) +
+      '. In CD14+ Monocytes it is ' + rec.mean[mo].toFixed(2) + '. Size and color differ, so read both. The plot does not say why.</p>' +
+      '<button type="button" class="btn" id="showExample">Show LYZ in the plot</button>';
+    $('#showExample').addEventListener('click', function () {
+      if (state.genes.indexOf('LYZ') === -1 && state.genes.length < MAX_GENES) state.genes.push('LYZ');
+      state.types.add(b); state.types.add(mo);
+      $$('#ctList input').forEach(function (cb) {
+        var i = parseInt(cb.value, 10);
+        if (i === b || i === mo) cb.checked = true;
+      });
+      if (state.view !== 'plot') setView('plot');
+      renderAll();
+      $('#plotTitle').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    });
+  }
+
+  function extLink(href, label) {
+    return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+  }
+  function hpaUrl(g) {
+    var id = DATA.genes[g] && DATA.genes[g].id;
+    return id ? 'https://www.proteinatlas.org/' + encodeURIComponent(id) + '-' + encodeURIComponent(g) : null;
+  }
+
+  function renderCards() {
+    var el = $('#panel-cards');
+    var withCard = state.genes.filter(function (g) { return CARDS[g]; });
+    var without = state.genes.filter(function (g) { return !CARDS[g]; });
+    var html = '<h3>About the genes</h3><p class="fine">Short descriptions from public databases. They say what a gene encodes, not what the plot shows.</p>';
+
+    if (withCard.length) {
+      html += '<div class="gcards">' + withCard.map(function (g) {
+        var c = CARDS[g];
+        var links = [extLink('https://www.ncbi.nlm.nih.gov/gene/' + c.ncbi, 'NCBI Gene'),
+                     extLink('https://www.uniprot.org/uniprotkb/' + c.uniprot + '/entry', 'UniProt')];
+        var h = hpaUrl(g);
+        if (h) links.push(extLink(h, 'Human Protein Atlas'));
+        return '<details class="gcard"><summary><i>' + esc(g) + '</i><span class="full">' + esc(c.name) + '</span></summary>' +
+          '<div class="body">' + c.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') +
+          '<p class="src">Source: ' + esc(c.sources) + '<br>Read more: ' + links.join(' · ') + '</p></div></details>';
+      }).join('') + '</div>';
+    } else {
+      html += '<p>None of the genes in the plot has a card yet. Add CD3E, IL7R, MS4A1, CD79A, NKG7 or LYZ to see one.</p>';
+    }
+
+    if (without.length) {
+      html += '<details class="more"><summary>Links for the other genes (' + without.length + ')</summary><ul class="links">' + without.map(function (g) {
+        var q = encodeURIComponent(g + '[Gene Name] AND Homo sapiens[Organism]');
+        var l = [extLink('https://www.ncbi.nlm.nih.gov/gene/?term=' + q, 'NCBI Gene search')];
+        var h = hpaUrl(g);
+        if (h) l.push(extLink(h, 'Human Protein Atlas'));
+        return '<li><i>' + esc(g) + '</i>: ' + l.join(' · ') + '</li>';
+      }).join('') + '</ul></details>';
+    }
+    el.innerHTML = html;
+  }
+
+  function renderDataPanel() {
+    var fields = [
+      ['dataset_title', 'Dataset'], ['organism', 'Organism'], ['n_cells', 'Cells'],
+      ['n_genes_in_table', 'Genes in table'], ['n_cell_types', 'Cell types'],
+      ['normalization', 'Normalization'], ['annotation_source', 'Cell type labels from'],
+      ['source_url', 'Source'], ['doi', 'DOI'], ['license', 'License'],
+      ['n_donors', 'Donors'], ['date_processed', 'Processed on'], ['scanpy_version', 'Scanpy version']
+    ];
+    var rows = fields.filter(function (f) { return META[f[0]] !== undefined && META[f[0]] !== null; }).map(function (f) {
+      var v = META[f[0]], out;
+      if (isTBV(v)) out = '<span class="tbv">Not verified yet</span>';
+      else if (typeof v === 'string' && /^https?:\/\//.test(v)) out = extLink(v, v);
+      else if (typeof v === 'number') out = esc(v.toLocaleString('en-US'));
+      else if (typeof v === 'object') out = esc(JSON.stringify(v));
+      else out = esc(v);
+      return '<dt>' + esc(f[1]) + '</dt><dd>' + out + '</dd>';
+    }).join('');
+
+    $('#panel-data').innerHTML = '<h3>About the data</h3>' +
+      '<p>This demo dataset is used to build and test CellScope. A final dataset will be chosen later.</p>' +
+      (rows ? '<dl class="meta">' + rows + '</dl>' : '<p class="fine">No metadata file was found next to this page.</p>') +
+      '<p class="fine">“Not verified yet” means the field is still being checked against the original source.</p>';
+  }
+
+  /* ---------- go ---------- */
+  load();
+})();
+</script>
+</body>
+</html>

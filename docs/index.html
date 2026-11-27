@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CellScope: see which genes are active in which cells</title>
+<meta name="description" content="CellScope turns single-cell gene expression data into one chart you can read, click and question. No code needed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+@view-transition{navigation:auto}
+:root{
+  --bg:#F6F7F9; --panel:#FFFFFF; --ink:#13202B; --muted:#4B5A68; --line:#D5DCE3;
+  --eosin:#B5254F; --on-eosin:#FFFFFF; --stain:#1D5C7D; --stain-soft:#E4EEF4;
+  --dot-lo:#D9E5EE; --dot-hi:#123F5E;
+  --night:#07121C; --nt:#E8F0F6; --nm:#A9BCCB;
+  --serif:"Source Serif 4", Georgia, "Times New Roman", serif;
+  --sans:Onest, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0F161D; --panel:#16202A; --ink:#E7EDF2; --muted:#A4B2BF; --line:#2B3946;
+    --eosin:#F07896; --on-eosin:#2A0B16; --stain:#8CC4E6; --stain-soft:#1B2B38;
+    --dot-lo:#2A3B4A; --dot-hi:#8CC4E6; color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%; scroll-behavior:smooth; scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0; background:var(--bg); color:var(--ink); font:400 1rem/1.65 var(--sans)}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0}
+h1,h2{font-family:var(--serif); font-weight:600; line-height:1.18; letter-spacing:-.01em}
+h1{font-size:clamp(2.2rem,5.2vw,3.2rem)}
+h2{font-size:clamp(1.6rem,3.4vw,1.95rem); margin-bottom:14px}
+a{color:var(--stain)}
+:focus-visible{outline:2px solid var(--eosin); outline-offset:3px; border-radius:4px}
+.wrap{max-width:1120px; margin:0 auto; padding:0 clamp(18px,4vw,32px)}
+.skip{position:absolute; left:-999px; top:8px; background:var(--eosin); color:var(--on-eosin); padding:8px 14px; border-radius:8px; z-index:30}
+.skip:focus{left:8px}
+i{font-style:italic}
+
+.bar{position:fixed; inset:0 0 auto 0; z-index:10; background:rgba(7,18,28,.62); backdrop-filter:blur(10px); border-bottom:1px solid rgba(255,255,255,.1); padding-top:env(safe-area-inset-top,0px)}
+.bar .wrap{display:flex; align-items:center; gap:22px; min-height:60px}
+.brand{font:600 1.25rem var(--serif); color:var(--nt); text-decoration:none; margin-right:auto}
+.bar nav{display:flex; gap:22px}
+.bar nav a{color:var(--nm); text-decoration:none; font-weight:500}
+.bar nav a:hover{color:var(--nt)}
+@media (max-width:700px){.bar nav{display:none}}
+.btn{display:inline-flex; align-items:center; min-height:46px; padding:0 22px; border-radius:10px; font:600 1rem var(--sans); text-decoration:none; border:1.5px solid var(--eosin); color:var(--eosin); background:transparent}
+.btn.solid{background:var(--eosin); color:var(--on-eosin)}
+.btn.ghost{color:var(--nt); border-color:rgba(232,240,246,.55)}
+.btn:hover{filter:brightness(1.1)}
+.bar .btn{min-height:40px; padding:0 16px}
+
+/* story */
+.story{position:relative; height:480vh; background:var(--night)}
+.stick{position:sticky; top:0; height:100vh; height:100svh; overflow:hidden; background:radial-gradient(120% 90% at 72% 42%,#10283A 0%,var(--night) 68%)}
+#cells{position:absolute; inset:0; width:100%; height:100%; display:block}
+.steps{position:absolute; inset:0; display:flex; align-items:center; pointer-events:none}
+.steps>.wrap{position:relative}
+@media (min-width:701px){.steps::before{content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(7,18,28,.85) 0%,rgba(7,18,28,.55) 38%,rgba(7,18,28,0) 62%)}}
+.stepbox{position:relative; width:min(470px,100%); min-height:320px}
+.step{position:absolute; left:0; right:0; top:50%; transform:translateY(calc(-50% + 14px)); opacity:0; transition:opacity .5s, transform .5s; color:var(--nt)}
+.step.on{opacity:1; transform:translateY(-50%); pointer-events:auto}
+.step h1,.step h2{color:var(--nt); margin-bottom:14px}
+.step p{color:var(--nm); font-size:1.08rem; max-width:44ch}
+.step .lede{font-size:1.2rem; margin-bottom:26px}
+.step .cta{display:flex; flex-wrap:wrap; gap:12px}
+.hint{margin-top:22px; font-size:.92rem}
+.note{position:absolute; left:0; right:0; bottom:calc(14px + env(safe-area-inset-bottom,0px)); font-size:.82rem; color:var(--nm); pointer-events:none}
+@media (max-width:700px){
+  .steps{align-items:flex-end}
+  .stepbox{min-height:300px; margin-bottom:54px}
+  .step{top:auto; bottom:0; transform:translateY(14px); padding:18px; border-radius:14px; background:rgba(7,18,28,.72); backdrop-filter:blur(6px)}
+  .step.on{transform:none}
+  .step .lede{margin-bottom:18px}
+}
+@media (prefers-reduced-motion:reduce){.step{transition:none}}
+
+/* light sections */
+section{padding:clamp(40px,6vw,76px) 0}
+.alt{background:var(--panel); border-block:1px solid var(--line)}
+.two{display:grid; gap:36px 56px}
+@media (min-width:900px){.two{grid-template-columns:minmax(0,5fr) minmax(0,6fr); align-items:start}}
+.prose p{max-width:60ch; margin-bottom:14px; color:var(--muted)}
+.steps3{list-style:none; padding:0; counter-reset:s; display:grid; gap:18px}
+.steps3 li{counter-increment:s; display:grid; grid-template-columns:2.2rem 1fr; gap:12px}
+.steps3 li::before{content:counter(s); font:600 1.25rem var(--serif); color:var(--eosin); line-height:1.5}
+.steps3 b{display:block; font-weight:600}
+.steps3 span{color:var(--muted)}
+.legend{margin-top:26px; padding:16px 18px; background:var(--stain-soft); border-radius:12px; display:grid; gap:14px}
+.legend div{display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-size:.94rem}
+.ramp{width:150px; height:12px; border-radius:6px; background:linear-gradient(90deg,var(--dot-lo),var(--dot-hi)); border:1px solid var(--line)}
+.legend em{font-style:normal; color:var(--muted)}
+.plot{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 18px 14px}
+.alt .plot{background:var(--bg)}
+.plot-top{display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-bottom:6px; font-size:.94rem}
+.plot-top span{color:var(--muted)}
+#plot svg{display:block; width:100%; height:auto; overflow:visible}
+#plot text{font:500 13px var(--sans); fill:var(--ink)}
+#plot .gene{font-style:italic; font-weight:600}
+#plot .grid{stroke:var(--line); stroke-width:1}
+#plot circle.d{cursor:pointer; stroke:var(--b,var(--dot-hi)); stroke-width:1.2}
+#plot circle.none{fill:none !important; stroke:var(--muted)}
+#plot circle.d:hover,#plot circle.d:focus-visible,#plot circle.on{stroke:var(--eosin); stroke-width:2.5; outline:none}
+.cap{min-height:3.4em; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:.97rem}
+.cap .fine{display:block; color:var(--muted); font-size:.9rem; margin-top:2px}
+.limits{display:grid; margin-top:8px}
+.limits div{display:grid; gap:2px 28px; padding:16px 0; border-top:1px solid var(--line)}
+@media (min-width:760px){.limits div{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.limits dt{font-weight:600}
+.limits dd{color:var(--muted)}
+.limits div:last-child{border-bottom:1px solid var(--line)}
+.who{list-style:none; padding:0; display:grid; gap:10px; max-width:60ch}
+.who li{padding-left:22px; position:relative; color:var(--muted)}
+.who li::before{content:""; position:absolute; left:0; top:.62em; width:9px; height:9px; border-radius:50%; background:var(--stain)}
+footer{padding:28px 0 calc(36px + env(safe-area-inset-bottom,0px)); color:var(--muted); font-size:.92rem; border-top:1px solid var(--line)}
+footer p{max-width:80ch; margin:4px 0}
+
+#evidence .ledger{list-style:none;padding:0;margin:28px 0 0;display:grid}
+#evidence .ledger li{display:grid;gap:6px 28px;grid-template-columns:minmax(120px,190px) minmax(0,1fr);padding:22px 0;border-top:1px solid var(--line)}
+#evidence .ledger li:last-child{border-bottom:1px solid var(--line)}
+#evidence .fig{font:600 clamp(1.6rem,3.6vw,2.4rem)/1.1 var(--serif);color:var(--eosin)}
+#evidence .ledger p{max-width:64ch;margin:0}
+#evidence .lim{color:var(--muted);font-size:.9rem;margin-top:6px!important}
+#evidence cite{display:block;font-style:normal;font-size:.9rem;margin-top:8px}
+#evidence .fit{margin-top:34px;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+#evidence .fit h3{font-size:1.15rem;margin-bottom:6px}
+#evidence .fit p{color:var(--muted);font-size:.95rem}
+@media (max-width:640px){#evidence .ledger li{grid-template-columns:1fr}}
+#evidence .evfig{margin:26px 0 0}#evidence .evfig img{width:100%;max-width:640px;height:auto;display:block}#evidence .evfig figcaption{color:var(--muted);font-size:.9rem;margin-top:8px}
+#evidence .evfig img.di{display:none}@media (prefers-color-scheme:dark){#evidence .evfig img.li{display:none}#evidence .evfig img.di{display:block}}
+</style>
+</head>
+<body>
+<a class="skip" href="#read">Skip the intro</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top">CellScope</a>
+    <nav aria-label="Page sections">
+      <a href="#read">The chart</a>
+      <a href="#evidence">Evidence</a>
+      <a href="#honest">What it won’t claim</a>
+      <a href="canvas.html">Business model</a>
+    </nav>
+    <a class="btn solid" href="app.html">Open the explorer</a>
+  </div>
+</header>
+
+<main>
+<div class="story" id="top">
+  <div class="stick">
+    <canvas id="cells" aria-hidden="true"></canvas>
+    <div class="steps">
+      <div class="wrap" style="width:100%">
+        <div class="stepbox">
+          <div class="step on">
+            <h1>Which genes are active in which cells?</h1>
+            <p class="lede">CellScope turns single-cell gene expression data into one chart you can read, click and question. No coding needed.</p>
+            <div class="cta">
+              <a class="btn solid" href="app.html">Open the explorer</a>
+              <a class="btn ghost" href="#read">Skip to the chart</a>
+              <a class="btn ghost" href="canvas.html">Business model</a>
+            </div>
+            <p class="hint">Scroll to follow what happens to a drop of blood.</p>
+          </div>
+          <div class="step">
+            <h2>A drop of blood holds many kinds of immune cells</h2>
+            <p>T cells, B cells, NK cells and monocytes circulate side by side, with a few dendritic cells. Some look alike. The genes they use set them apart.</p>
+          </div>
+          <div class="step">
+            <h2>Every cell gets its own barcode</h2>
+            <p>Single-cell methods tag the RNA from each cell with a barcode, so every measurement can be traced back to the cell it came from.</p>
+          </div>
+          <div class="step">
+            <h2>Similar cells land close together</h2>
+            <p>Cells with similar gene activity are placed near each other on a map. This one is a drawing, not real data. Real maps are computed, for example with UMAP.</p>
+          </div>
+          <div class="step">
+            <h2>Then the map becomes a chart you can read</h2>
+            <p>A dot plot squeezes thousands of cells into one grid: a row for each cell type, a column for each gene.</p>
+            <p style="margin-top:18px"><a class="btn solid" href="#read">See it with real data</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="note"><div class="wrap">Illustration: simplified shapes and invented positions. Cell proportions roughly follow typical blood ranges.</div></div>
+  </div>
+</div>
+
+<section class="alt" id="read">
+  <div class="wrap two">
+    <div>
+      <h2>Reading the chart takes three looks</h2>
+      <ol class="steps3">
+        <li><div><b>Pick a row.</b><span>Each row is one type of cell. The coloured marker matches the cells in the story above.</span></div></li>
+        <li><div><b>Pick a column.</b><span>Each column is one gene. Gene names are written in italics, as scientists do.</span></div></li>
+        <li><div><b>Read the dot.</b><span>Size shows how many of those cells had the gene detected. Shade shows the average level. Read both, they answer different questions.</span></div></li>
+      </ol>
+      <div class="legend" aria-label="Legend">
+        <div>
+          <svg width="92" height="40" viewBox="0 0 92 40" aria-hidden="true"><circle cx="10" cy="20" r="4.5" fill="var(--dot-hi)"/><circle cx="36" cy="20" r="11" fill="var(--dot-hi)"/><circle cx="72" cy="20" r="18" fill="var(--dot-hi)"/></svg>
+          <span><b>Size</b> <em>= share of cells with the gene detected</em></span>
+        </div>
+        <div><span class="ramp" aria-hidden="true"></span><span><b>Shade</b> <em>= average level, pale to deep. The hue is the cell type</em></span></div>
+      </div>
+      <p class="prose" style="margin-top:16px"><span style="color:var(--muted)">A hollow ring means no cell of that type had a count for that gene. That describes what was measured, not what the cell can do.</span></p>
+    </div>
+    <div class="plot" role="group" aria-label="Interactive dot plot">
+      <div class="plot-top"><strong>Genes by cell type</strong><span id="src">Loading…</span></div>
+      <div id="plot"></div>
+      <p class="cap" id="cap" aria-live="polite">Hover, tap or focus a dot to read it in plain language.</p>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="evidence">
+  <div class="wrap">
+    <h2>Why this is needed</h2>
+    <p style="color:var(--muted); max-width:60ch">Published surveys keep finding the same gap: biologists have the data, but not always the training to analyse it. Three sources.</p>
+    <figure class="evfig"><img class="li" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 300' width='640' height='300' font-family='Onest,system-ui,-apple-system,Segoe UI,Roboto,sans-serif' role='img' aria-label='Bar chart: 89, 78 and 71 percent of surveyed biologists said training needs are unmet, versus 27 percent for high-performance computing' xmlns:c2pa='http://c2pa.org/manifest'%3E%3Ctext x='10' y='24' fill='%2313202B' font-size='14' font-weight='600' text-anchor='start' %3EUnmet needs of 704 U.S. biologists%3C/text%3E%3Ctext x='10' y='42' fill='%234B5A68' font-size='12' font-weight='400' text-anchor='start' %3EShare saying their institution does not meet the need%3C/text%3E%3Ctext x='10' y='98' fill='%2313202B' font-size='13' font-weight='400' text-anchor='start' %3ETraining: integrating multiple data types%3C/text%3E%3Crect x='270' y='84' width='267' height='20' rx='3' fill='%23B5254F'/%3E%3Ctext x='545.0' y='99' fill='%2313202B' font-size='14' font-weight='600' text-anchor='start' %3E89%25%3C/text%3E%3Ctext x='10' y='144' fill='%2313202B' font-size='13' font-weight='400' text-anchor='start' %3ETraining: data management and metadata%3C/text%3E%3Crect x='270' y='130' width='234' height='20' rx='3' fill='%23B5254F'/%3E%3Ctext x='512.0' y='145' fill='%2313202B' font-size='14' font-weight='600' text-anchor='start' %3E78%25%3C/text%3E%3Ctext x='10' y='190' fill='%2313202B' font-size='13' font-weight='400' text-anchor='start' %3ETraining: scaling analysis to cloud or HPC%3C/text%3E%3Crect x='270' y='176' width='213' height='20' rx='3' fill='%23B5254F'/%3E%3Ctext x='491.0' y='191' fill='%2313202B' font-size='14' font-weight='600' text-anchor='start' %3E71%25%3C/text%3E%3Ctext x='10' y='236' fill='%2313202B' font-size='13' font-weight='400' text-anchor='start' %3EHardware: high-performance computing%3C/text%3E%3Crect x='270' y='222' width='81' height='20' rx='3' fill='%234B5A68'/%3E%3Ctext x='359.0' y='237' fill='%2313202B' font-size='14' font-weight='600' text-anchor='start' %3E27%25%3C/text%3E%3Ctext x='10' y='272' fill='%234B5A68' font-size='11' font-weight='400' text-anchor='start' %3ESource: Barone, Williams and Micklos,%3C/text%3E%3Ctext x='10' y='286' fill='%234B5A68' font-size='11' font-weight='400' text-anchor='start' %3EPLoS Comput. Biol. 2017 (CC BY 4.0).%3C/text%3E%3Cmetadata%3E%3Cc2pa:manifest%3EAAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2NjM4M2JkNS1hZmQ4LTRmNTYtOGU2My03NzQ3YzU0ZWJkNzQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaJ6vxAn54BmZugXD1rhPF5sAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo3OGY0MDVkNC03YWIxLTQ2MmItYTgxMS02OGJkZmRkMGNjNmJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo0jT605JvaOg15/nflaUNxgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggRHxMrgEVZnbhqqRunGNayTCbeTDf0Z/o4PPR0pDcf4%2BkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaCYTvnN7zlfsw9zedyFGd0oAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIHRBenTbRPOMfB7ut2PcUOZUPlqfwSZ%2BvS3eTaR%2BYyyhZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQhsZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjY2MzgzYmQ1LWFmZDgtNGY1Ni04ZTYzLTc3NDdjNTRlYmQ3NC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjFhZGE3MWRmLTkxNzctNGFiMy04NmNjLTVlNDhjNjJiNmNmOXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBEfEyuARVmduGqpG6cY1rJMJt5MN/Rn%2Bjg89HSkNx/j6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggAk928p8dbyjS6e5WkDoZzOt4uuWLlPWpUxt%2By70IPDmiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggxBHqnTpvAM5agP1biEc844BlbVKTncXulkyguWNKoMR0Y2xhaW1fZ2VuZXJhdG9yX2luZm%2BjZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj%2BOPEz5o%2BnMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1%2BUCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9%2B1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQIbxQMm%2BEEDL3PFDvOOc7IXsTroTJnimy6l9NehfQOuTvr%2B%2BbjEhesT31BfZlN7aNYyvj2KOCKZY2oiRpuT5A%2Bs=%3C/c2pa:manifest%3E%3C/metadata%3E%3C/svg%3E" alt="Bar chart: 89, 78 and 71 percent of surveyed biologists said training needs are unmet, versus 27 percent for high-performance computing" width="640" height="300" decoding="async"><img class="di" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 300' width='640' height='300' font-family='Onest,system-ui,-apple-system,Segoe UI,Roboto,sans-serif' role='img' aria-label='Bar chart: 89, 78 and 71 percent of surveyed biologists said training needs are unmet, versus 27 percent for high-performance computing' xmlns:c2pa='http://c2pa.org/manifest'%3E%3Ctext x='10' y='24' fill='%23E7EDF2' font-size='14' font-weight='600' text-anchor='start' %3EUnmet needs of 704 U.S. biologists%3C/text%3E%3Ctext x='10' y='42' fill='%23A4B2BF' font-size='12' font-weight='400' text-anchor='start' %3EShare saying their institution does not meet the need%3C/text%3E%3Ctext x='10' y='98' fill='%23E7EDF2' font-size='13' font-weight='400' text-anchor='start' %3ETraining: integrating multiple data types%3C/text%3E%3Crect x='270' y='84' width='267' height='20' rx='3' fill='%23F07896'/%3E%3Ctext x='545.0' y='99' fill='%23E7EDF2' font-size='14' font-weight='600' text-anchor='start' %3E89%25%3C/text%3E%3Ctext x='10' y='144' fill='%23E7EDF2' font-size='13' font-weight='400' text-anchor='start' %3ETraining: data management and metadata%3C/text%3E%3Crect x='270' y='130' width='234' height='20' rx='3' fill='%23F07896'/%3E%3Ctext x='512.0' y='145' fill='%23E7EDF2' font-size='14' font-weight='600' text-anchor='start' %3E78%25%3C/text%3E%3Ctext x='10' y='190' fill='%23E7EDF2' font-size='13' font-weight='400' text-anchor='start' %3ETraining: scaling analysis to cloud or HPC%3C/text%3E%3Crect x='270' y='176' width='213' height='20' rx='3' fill='%23F07896'/%3E%3Ctext x='491.0' y='191' fill='%23E7EDF2' font-size='14' font-weight='600' text-anchor='start' %3E71%25%3C/text%3E%3Ctext x='10' y='236' fill='%23E7EDF2' font-size='13' font-weight='400' text-anchor='start' %3EHardware: high-performance computing%3C/text%3E%3Crect x='270' y='222' width='81' height='20' rx='3' fill='%23A4B2BF'/%3E%3Ctext x='359.0' y='237' fill='%23E7EDF2' font-size='14' font-weight='600' text-anchor='start' %3E27%25%3C/text%3E%3Ctext x='10' y='272' fill='%23A4B2BF' font-size='11' font-weight='400' text-anchor='start' %3ESource: Barone, Williams and Micklos,%3C/text%3E%3Ctext x='10' y='286' fill='%23A4B2BF' font-size='11' font-weight='400' text-anchor='start' %3EPLoS Comput. Biol. 2017 (CC BY 4.0).%3C/text%3E%3Cmetadata%3E%3Cc2pa:manifest%3EAAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo5ZTY2Y2ZiZS0zYTRiLTRiMDMtYjJiMC05NDA2N2M3ODZhYWIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaGD7O%2BzLQNReqZWtPG/85%2B8AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0OWJjMzFlYi1kNzExLTQ5ZTAtODE4Ny1jMzFlYWVkNDI4OGJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoJa9Xm5sXO85%2B3LwhqAhZGQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggqbsE6yjZYLlvMwqgl5eVxpULZh12nuJicfYP4ngeVAKkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaJfeWhez/ax83I0O/KbsoM4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYILDimLL2ICd7lVcZCWC9JT3IoR7DHk8Hc6vKFuGN%2BiwHZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQhsZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjllNjZjZmJlLTNhNGItNGIwMy1iMmIwLTk0MDY3Yzc4NmFhYi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjk1YWJjYjcwLTBhN2YtNDM2OS05MzE3LTVhMGU0YjE0ZjZmYnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCpuwTrKNlguW8zCqCXl5XGlQtmHXae4mJx9g/ieB5UAqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgglaYgl%2B5JOuJ7jWcG0g9urY5qXKFczhqeRc6SznNTTGCiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggToywVP6EDikZz3BH%2BW7E8Mm6IE7nU1Lfg9LzURbqV3V0Y2xhaW1fZ2VuZXJhdG9yX2luZm%2BjZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj%2BOPEz5o%2BnMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1%2BUCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9%2B1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQP8Pm2z%2BI%2BrzA63QXlTEEzsho0JFOEQxV4D%2BiPdvSfy9d2hWT4UVqQkxBxRgEM%2B20vG5LR%2BRd/PnxFw3U%2B7yTwI=%3C/c2pa:manifest%3E%3C/metadata%3E%3C/svg%3E" alt="Bar chart: 89, 78 and 71 percent of surveyed biologists said training needs are unmet, versus 27 percent for high-performance computing" width="640" height="300" decoding="async"><figcaption>Training, not hardware, is what biologists say is missing. Same survey as the first source below.</figcaption></figure>
+    <ol class="ledger">
+      <li><div class="fig">Nearly 90%</div><div>
+        <p>of 704 U.S. biologists funded by the National Science Foundation said they were analysing, or soon would analyse, large datasets. Training, not hardware, topped their list of unmet needs.</p>
+        <cite><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5654259" rel="noopener">Barone, Williams and Micklos, PLoS Computational Biology, 2017</a></cite></div></li>
+      <li><div class="fig">78%</div><div>
+        <p>of 176 Yale-affiliated researchers who answered a survey named lack of data-analysis training, for example in R or Python, as a main challenge.</p>
+        <cite><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6138043/" rel="noopener">Garcia-Milian and others, PeerJ, 2018</a></cite></div></li>
+      <li><div class="fig">Exponential</div><div>
+        <p>growth in the number of cells studied in single-cell RNA-seq experiments, driven by technology advances.</p>
+        <cite><a href="https://arxiv.org/abs/1704.01379v2" rel="noopener">Svensson, Vento-Tormo and Teichmann, arXiv, 2017</a></cite></div></li>
+    </ol>
+    <div class="fit">
+      <div><h3>Where CellScope fits</h3><p>Visualization tools for single-cell data already exist (<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7391988/" rel="noopener">compared by Çakır and others, 2020</a>), and free training in single-cell analysis exists too (<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7574357/" rel="noopener">Galaxy Training Network</a>). CellScope’s focus is plain-language guidance for reading the results inside the explorer, without code.</p></div>
+      <div><h3>Data and credits</h3><p>Demo data: 3k PBMCs from a healthy donor by 10x Genomics, <a href="https://www.10xgenomics.com/resources/datasets/3-k-pbm-cs-from-a-healthy-donor-1-standard-1-1-0" rel="noopener">CC BY 4.0</a>. CellScope is unrelated to the CellScope software described by <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12855844" rel="noopener">Li and others in Nature Communications</a>, a different tool for cell-atlas workflows.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="honest">
+  <div class="wrap">
+    <h2>What CellScope will not claim</h2>
+    <p style="color:var(--muted); max-width:60ch">A chart can look more certain than the data behind it. The explorer says so out loud, right next to the plot.</p>
+    <dl class="limits">
+      <div><dt>No dot is not “not active”</dt><dd>A gene can be missed by the measurement. A missing dot means “not detected”.</dd></div>
+      <div><dt>A difference is not a cause</dt><dd>Two cell types can differ without the plot saying why. Click any dot for a summary of what it does and does not show.</dd></div>
+      <div><dt>Small groups are flagged</dt><dd>When a cell type has very few cells, its values can shift a lot. The explorer warns you.</dd></div>
+      <div><dt>Not a diagnostic tool</dt><dd>CellScope is for learning and exploring. It does not replace specialist analysis.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap two">
+    <div>
+      <h2>Made for people starting out</h2>
+      <ul class="who">
+        <li>Students of biology, genetics, medicine and bioinformatics</li>
+        <li>New researchers in the life sciences</li>
+        <li>Anyone curious how a gene’s activity differs between cells</li>
+        <li>Researchers who want a quick, readable look at single-cell data</li>
+      </ul>
+    </div>
+    <div class="prose">
+      <p><strong style="color:var(--ink)">Next:</strong> plain-language explanations of charts written by an AI assistant, and larger datasets. This prototype focuses on a small, working explorer.</p>
+      <p style="margin-top:20px;display:flex;flex-wrap:wrap;gap:12px"><a class="btn solid" href="app.html">Open the explorer</a><a class="btn" href="canvas.html">See the business model</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>CellScope is an educational exploration tool. It is not a diagnostic tool and does not replace specialist analysis.</p>
+    <p>Gene descriptions are compiled from public sources and have not been reviewed by a specialist. Hackathon prototype.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Colour-blind-safe palette (Wong 2011) */
+  var TY = {
+    T: { n: 'T cell', c: [0, 114, 178], g: 'CD3E', k: 36, r: 21, cu: [.22, .28] },
+    B: { n: 'B cell', c: [0, 158, 115], g: 'MS4A1', k: 9, r: 21, cu: [.84, .72] },
+    NK: { n: 'NK cell', c: [230, 159, 0], g: 'NKG7', k: 10, r: 25, cu: [.76, .2] },
+    M: { n: 'Monocyte', c: [213, 94, 0], g: 'LYZ', k: 13, r: 31, cu: [.26, .78] },
+    D: { n: 'Dendritic cell', c: [204, 121, 167], g: null, k: 2, r: 26, cu: [.52, .5] }
+  };
+
+  /* ---------- cell story canvas ---------- */
+  var story = $('.story'), cv = $('#cells'), ctx = cv.getContext('2d');
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var W, H, S, narrow, cells = [], par = { x: 0, y: 0 }, mouse = null, vis = false, raf = 0, cur = 0;
+
+  function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function sm(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
+  function rgba(c, a, k) { k = k || 1; return 'rgba(' + Math.round(c[0] * k) + ',' + Math.round(c[1] * k) + ',' + Math.round(c[2] * k) + ',' + a + ')'; }
+  function lit(c, m) { return [c[0] + (255 - c[0]) * m, c[1] + (255 - c[1]) * m, c[2] + (255 - c[2]) * m]; }
+
+  function build() {
+    var r = rng(7); cells = [];
+    for (var key in TY) {
+      var n = Math.max(1, Math.round(TY[key].k * (narrow ? .6 : 1)));
+      for (var i = 0; i < n; i++) {
+        var bits = []; for (var b = 0; b < 16; b++) bits.push(r() > .5);
+        cells.push({ t: key, u: r(), v: r(), ph: r() * 6.28, sp: .25 + r() * .35, ax: 6 + r() * 14, d: .4 + r() * .8,
+          a: r() * 6.28, rr: Math.sqrt(r()), bits: bits, first: i === 0, n: n });
+      }
+    }
+  }
+
+  function size() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    S = Math.max(.6, Math.min(1.2, Math.min(W, H) / 800));
+    var nn = W < 700; if (nn !== narrow || !cells.length) { narrow = nn; build(); }
+  }
+
+  function target(key) {
+    var u = TY[key].cu[0], v = TY[key].cu[1];
+    return narrow ? [W * (.14 + .72 * u), H * (.1 + .4 * v)] : [W * (.52 + .44 * u), H * (.12 + .76 * v)];
+  }
+
+  function drawCell(x, y, r, c, T) {
+    var col = T.c, lite = lit(col, .35), g;
+    g = ctx.createRadialGradient(x, y, r * .6, x, y, r * 2.3);
+    g.addColorStop(0, rgba(col, .16)); g.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.3, 0, 6.283); ctx.fill();
+    ctx.beginPath();
+    if (c.t === 'D') {
+      for (var a = 0; a <= 6.29; a += .12) {
+        var rr = r * (1 + .28 * Math.pow(Math.max(0, Math.sin(5 * a + c.ph)), 2) + .05 * Math.sin(3 * a));
+        a ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : ctx.moveTo(x + rr, y);
+      }
+      ctx.closePath();
+    } else ctx.arc(x, y, r, 0, 6.283);
+    g = ctx.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
+    g.addColorStop(0, rgba(lite, .8)); g.addColorStop(1, rgba(col, .38));
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = rgba(lite, .9); ctx.lineWidth = 1.2; ctx.stroke();
+    if (c.t === 'M') {
+      ctx.beginPath(); ctx.arc(x + r * .12, y, r * .42, .55 * Math.PI, 1.75 * Math.PI);
+      ctx.lineWidth = r * .5; ctx.lineCap = 'round'; ctx.strokeStyle = rgba(col, .9, .38); ctx.stroke();
+    } else {
+      var k = c.t === 'T' ? .68 : c.t === 'B' ? .66 : c.t === 'NK' ? .52 : .4;
+      ctx.beginPath(); ctx.arc(x + (c.t === 'NK' ? r * .1 : 0), y, r * k, 0, 6.283);
+      ctx.fillStyle = rgba(col, .88, .36); ctx.fill();
+    }
+    if (c.t === 'NK') {
+      ctx.fillStyle = 'rgba(255,240,200,.85)';
+      for (var i = 0; i < 7; i++) { var q = i * .9 + c.ph; ctx.beginPath(); ctx.arc(x + Math.cos(q) * r * .8, y + Math.sin(q) * r * .8, r * .06, 0, 6.283); ctx.fill(); }
+    }
+    g = ctx.createRadialGradient(x - r * .38, y - r * .42, 0, x - r * .38, y - r * .42, r * .5);
+    g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x - r * .38, y - r * .42, r * .5, 0, 6.283); ctx.fill();
+  }
+
+  function helix(t, al) {
+    if (al <= .01) return;
+    var cx = W * .9, amp = 40 * S, i = 0;
+    for (var y = -10; y < H + 10; y += 9, i++) {
+      var ph = y * .022 + t * .8, s = Math.sin(ph), z = Math.cos(ph), x1 = cx + s * amp, x2 = cx - s * amp;
+      if (i % 3 === 0) { ctx.strokeStyle = 'rgba(232,240,246,' + .16 * al + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(86,180,233,' + (.35 + .25 * z) * al + ')'; ctx.beginPath(); ctx.arc(x1, y, 2 + 1.2 * (z + 1) / 2, 0, 6.283); ctx.fill();
+      ctx.fillStyle = 'rgba(204,121,167,' + (.35 - .25 * z) * al + ')'; ctx.beginPath(); ctx.arc(x2, y, 2 + 1.2 * (1 - z) / 2, 0, 6.283); ctx.fill();
+    }
+  }
+
+  function frame(ts) {
+    if (!vis) { raf = 0; return; }
+    var t = reduced ? 0 : ts / 1000, rect = story.getBoundingClientRect();
+    var p = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height - innerHeight)));
+    var idx = Math.min(4, Math.floor(p * 5));
+    if (idx !== cur) { steps[cur].classList.remove('on'); steps[idx].classList.add('on'); cur = idx; }
+    var e = sm(.58, .8, p), bc = sm(.36, .46, p) * (1 - sm(.6, .7, p)), lab = Math.max(sm(.2, .26, p) * (1 - sm(.4, .46, p)), sm(.7, .78, p));
+    var gene = sm(.74, .82, p);
+    ctx.clearRect(0, 0, W, H);
+    helix(t, 1 - sm(.04, .2, p));
+    var hov = null, best = 1e9;
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i], T = TY[c.t], r = T.r * S, tg = target(c.t), Rc = (narrow ? W * .13 : Math.min(W, H) * .078) * Math.sqrt(c.n / 6);
+      var x0 = c.u * W + Math.sin(t * c.sp + c.ph) * c.ax * S + par.x * c.d * 26;
+      var y0 = c.v * H + Math.cos(t * c.sp * .8 + c.ph) * c.ax * S + par.y * c.d * 26;
+      var x = x0 + (tg[0] + Math.cos(c.a) * c.rr * Rc - x0) * e, y = y0 + (tg[1] + Math.sin(c.a) * c.rr * Rc - y0) * e;
+      c.sx = x; c.sy = y; c.sr = r;
+      drawCell(x, y, r, c, T);
+      if (bc > .02) {
+        for (var b = 0; b < 16; b++) {
+          var a = b / 16 * 6.283 + c.ph, l = (c.bits[b] ? .26 : .12) * r, r0 = r * 1.12;
+          ctx.strokeStyle = c.bits[b] ? 'rgba(255,255,255,' + .9 * bc + ')' : 'rgba(86,180,233,' + .9 * bc + ')';
+          ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * (r0 + l), y + Math.sin(a) * (r0 + l)); ctx.stroke();
+        }
+      }
+      if (mouse) { var dd = Math.hypot(mouse.x - x, mouse.y - y); if (dd < r * 1.3 && dd < best) { best = dd; hov = c; } }
+    }
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    if (lab > .02) {
+      cells.forEach(function (c) {
+        if (!c.first) return;
+        var T = TY[c.t], y = c.sy + c.sr * 1.5 + 14;
+        ctx.font = '600 13px Onest, system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(7,18,28,' + .85 * lab + ')'; ctx.fillStyle = 'rgba(232,240,246,' + lab + ')';
+        ctx.strokeText(T.n, c.sx, y); ctx.fillText(T.n, c.sx, y);
+        if (T.g && gene > .02) {
+          ctx.font = 'italic 600 12px Onest, system-ui, sans-serif'; ctx.strokeStyle = 'rgba(7,18,28,' + .85 * gene + ')'; ctx.fillStyle = rgba(lit(T.c, .55), gene);
+          ctx.strokeText(T.g, c.sx, y + 16); ctx.fillText(T.g, c.sx, y + 16);
+        }
+      });
+    }
+    if (hov && lab < .5) {
+      ctx.font = '600 13px Onest, system-ui, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(7,18,28,.9)'; ctx.fillStyle = '#E8F0F6';
+      ctx.strokeText(TY[hov.t].n, hov.sx, hov.sy - hov.sr - 10); ctx.fillText(TY[hov.t].n, hov.sx, hov.sy - hov.sr - 10);
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  size(); window.addEventListener('resize', size);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (en) { vis = en[0].isIntersecting; if (vis && !raf) raf = requestAnimationFrame(frame); }).observe(story);
+  } else { vis = true; raf = requestAnimationFrame(frame); }
+  if (!reduced) {
+    story.addEventListener('pointermove', function (ev) {
+      var b = cv.getBoundingClientRect(); mouse = { x: ev.clientX - b.left, y: ev.clientY - b.top };
+      par.x = mouse.x / W - .5; par.y = mouse.y / H - .5;
+    });
+    story.addEventListener('pointerleave', function () { mouse = null; par.x = par.y = 0; });
+  }
+
+  /* ---------- live dot plot (reads the same file as the explorer) ---------- */
+  var NS = 'http://www.w3.org/2000/svg', GENES = ['CD3E', 'IL7R', 'MS4A1', 'CD79A', 'NKG7', 'LYZ'];
+  var host = $('#plot'), cap = $('#cap'), src = $('#src');
+  function el(n, a) { var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); return e; }
+  function say(m, f) { cap.textContent = m; if (f) { var s = document.createElement('span'); s.className = 'fine'; s.textContent = f; cap.appendChild(s); } }
+  function typeKey(n) { n = n.toLowerCase(); return /dendritic/.test(n) ? 'D' : /mono/.test(n) ? 'M' : /^nk|nk cell/.test(n) ? 'NK' : /^b cell|^b /.test(n) ? 'B' : /\bt\b|t cell|cd4|cd8/.test(n) ? 'T' : null; }
+
+  function draw(types, genes, get, real) {
+    var L = 176, cw = 54, rh = 40, top = 34, R = 17, W2 = L + genes.length * cw, H2 = top + types.length * rh;
+    var svg = el('svg', { viewBox: '0 0 ' + W2 + ' ' + H2, role: 'group', 'aria-label': 'Dot plot' });
+    var norm = genes.map(function (g) { var v = types.map(function (_, i) { return get(g, i).m; }); return { lo: Math.min.apply(null, v), hi: Math.max.apply(null, v) }; });
+    genes.forEach(function (g, c) { var t = el('text', { x: L + c * cw + cw / 2, y: 20, 'text-anchor': 'middle', 'class': 'gene' }); t.textContent = g; svg.appendChild(t); });
+    types.forEach(function (name, r) {
+      var y = top + r * rh + rh / 2, k = typeKey(name);
+      svg.appendChild(el('line', { x1: 0, x2: W2, y1: top + r * rh, y2: top + r * rh, 'class': 'grid' }));
+      if (k) svg.appendChild(el('circle', { cx: 8, cy: y, r: 6, fill: rgba(TY[k].c, 1) }));
+      var t = el('text', { x: L - 12, y: y + 4.5, 'text-anchor': 'end' }); t.textContent = name; svg.appendChild(t);
+      genes.forEach(function (g, c) {
+        var d = get(g, r), n = norm[c], q = n.hi > n.lo ? (d.m - n.lo) / (n.hi - n.lo) : 0, rad = d.p <= 0 ? 4 : Math.max(3, R * Math.sqrt(d.p / 100));
+        var dot = el('circle', { cx: L + c * cw + cw / 2, cy: y, r: rad, tabindex: 0, role: 'button', 'class': 'd' + (d.p <= 0 ? ' none' : ''),
+          'aria-label': g + ' in ' + name + ': ' + d.p.toFixed(0) + '% of cells, average ' + d.m.toFixed(2) });
+        var base = k ? 'rgb(' + TY[k].c.join(',') + ')' : 'var(--dot-hi)'; dot.style.setProperty('--b', base); dot.style.fill = 'color-mix(in srgb, ' + base + ' ' + Math.round(16 + q * 84) + '%, var(--panel))';
+        function show() {
+          var pv = svg.querySelector('circle.on'); if (pv) pv.classList.remove('on'); dot.classList.add('on');
+          say(g + ' in ' + name + ': ' + (d.p <= 0 ? 'no cell had a count.' : d.p.toFixed(0) + '% of cells have a count, and the average level is ' + d.m.toFixed(2) + '.'),
+            real ? 'This describes the demo data. It does not say why the values differ.' : 'Schematic values, only to show how the chart reads.');
+        }
+        dot.addEventListener('pointerenter', show); dot.addEventListener('focus', show); dot.addEventListener('click', show);
+        svg.appendChild(dot);
+      });
+    });
+    host.textContent = ''; host.appendChild(svg);
+  }
+  function schematic() {
+    var m = { CD3E: [[85, 3], [4, .2], [10, .4], [3, .1]], MS4A1: [[3, .1], [80, 2.4], [2, .1], [4, .2]], NKG7: [[20, .8], [2, .1], [88, 3.2], [8, .3]], LYZ: [[6, .2], [12, .4], [10, .3], [95, 4]] };
+    src.textContent = 'Schematic, not measured values';
+    draw(['T cells', 'B cells', 'NK cells', 'Monocytes'], ['CD3E', 'MS4A1', 'NKG7', 'LYZ'], function (g, i) { return { p: m[g][i][0], m: m[g][i][1] }; }, false);
+  }
+  function live(D) {
+    var genes = GENES.filter(function (g) { return D.genes && D.genes[g]; });
+    if (!D.cell_types || !genes.length) return schematic();
+    src.textContent = 'Live from the demo dataset';
+    draw(D.cell_types, genes, function (g, i) { return { p: D.genes[g].pct[i], m: D.genes[g].mean[i] }; }, true);
+  }
+  fetch('dotplot_web.json').then(function (r) { if (!r.ok) throw new Error('missing'); return r.json(); }).then(live).catch(schematic);
+})();
+</script>
+</body>
+</html>
