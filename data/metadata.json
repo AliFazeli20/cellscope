@@ -1,0 +1,28 @@
+{
+  "dataset_title": "PBMC 3k (10x Genomics) - Scanpy tutorial version",
+  "role": "DEMO dataset for the prototype only (not the final dataset)",
+  "organism": "Homo sapiens",
+  "n_cells": 2638,
+  "n_genes_in_table": 13656,
+  "n_cell_types": 8,
+  "cell_type_counts": {
+    "B cells": 342,
+    "CD14+ Monocytes": 480,
+    "CD4 T cells": 1144,
+    "CD8 T cells": 316,
+    "Dendritic cells": 37,
+    "FCGR3A+ Monocytes": 150,
+    "Megakaryocytes": 15,
+    "NK cells": 154
+  },
+  "normalization": "raw counts -> total-count normalize to 10,000 per cell -> log1p",
+  "mean_expression_definition": "mean of log1p-normalized values over all cells of the type (zeros included)",
+  "expression_fraction_definition": "% of cells of the type with raw count >= 1",
+  "annotation_source": "TO_VERIFY (Louvain clusters labeled in the Scanpy clustering tutorial; confirm in the tutorial text)",
+  "source_url": "TO_VERIFY",
+  "doi": "TO_VERIFY",
+  "license": "TO_VERIFY",
+  "n_donors": "TO_VERIFY",
+  "date_processed": "2026-11-23",
+  "scanpy_version": "1.11.5"
+}
