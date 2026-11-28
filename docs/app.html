@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07121C">
 <title>CellScope: explore single-cell gene expression</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -265,6 +266,44 @@ a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
   .layout{transition:grid-template-columns .28s cubic-bezier(.2,.7,.2,1)}
   .rail{transition:opacity .2s ease}
 }
+
+/* ===== Mobile pass (added). Every rule sits inside a media query, so desktop is unchanged ===== */
+@media (max-width:959px){
+  /* the plot's min-width was stretching the whole page to about 700px */
+  .layout{grid-template-columns:minmax(0,1fr)}
+  /* controls become a bottom sheet, so the plot is not pushed down the page */
+  .rail{position:fixed; left:0; right:0; bottom:0; z-index:40; width:min(100%,640px); margin-inline:auto;
+    max-height:min(80vh,640px); max-height:min(80svh,640px); overflow-y:auto; overscroll-behavior:contain;
+    background:var(--panel); border:1px solid var(--line); border-bottom:0; border-radius:16px 16px 0 0;
+    box-shadow:0 -12px 32px -16px rgba(7,18,28,.5); padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))}
+  .railhide{position:sticky; top:0; z-index:1; align-self:stretch; justify-content:flex-end; background:var(--panel); margin:0 0 6px}
+}
+@media (max-width:700px),(max-height:500px){ .top{position:static} }
+@media (max-width:700px){
+  .top{gap:0 16px}
+  .top .tag{order:3; flex-basis:100%; font-size:.94rem}
+  .top-right{gap:0 16px}
+  .hero{padding-block:24px 22px}
+  .sizes{flex-wrap:wrap; gap:6px 14px}
+  .plotwrap{padding:12px 4px 8px}
+  #plotScroll{overscroll-behavior-x:contain;
+    background:linear-gradient(to right,var(--panel),rgba(0,0,0,0)) left center/24px 100% no-repeat local,
+               linear-gradient(to left,var(--panel),rgba(0,0,0,0)) right center/24px 100% no-repeat local,
+               radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.22),rgba(0,0,0,0)) left center/10px 100% no-repeat scroll,
+               radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.22),rgba(0,0,0,0)) right center/10px 100% no-repeat scroll}
+  /* keep the cell-type column visible while the table scrolls sideways */
+  table.expr th[scope="row"]{position:sticky; left:0; z-index:1; background:var(--panel); box-shadow:1px 0 0 var(--line)}
+  table.expr .s{white-space:nowrap}
+  table.expr caption{position:sticky; left:0; box-sizing:border-box; width:calc(100vw - 40px); white-space:normal}
+}
+@media (pointer:coarse){
+  .btn,.learn,.seg button{min-height:44px}
+  .link,.radio,.ct,summary{min-height:44px}
+  .chip button{width:44px; height:44px}
+  .ct input,.radio input{width:24px; height:24px}
+  .top .back,.top a.brand{display:inline-flex; align-items:center; min-height:44px}
+}
+@media (hover:none){ .btn:hover,.learn:hover{transform:none; box-shadow:none} }
 </style>
 </head>
 <body>
@@ -625,7 +664,8 @@ a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
     $$('[data-rail-toggle]').forEach(function (b) {
       b.addEventListener('click', function () { setRail($('#layout').classList.contains('rail-closed')); });
     });
-    try { if (localStorage.getItem('cs-rail') === 'closed') setRail(false, true); } catch (e) {}
+    if (isPhone()) { $('#layout').classList.add('rail-closed'); $('#railBtn').setAttribute('aria-expanded', 'false'); }
+    else { try { if (localStorage.getItem('cs-rail') === 'closed') setRail(false, true); } catch (e) {} }
 
     $('#viewPlot').addEventListener('click', function () { setView('plot'); });
     $('#viewTable').addEventListener('click', function () { setView('table'); });
@@ -668,14 +708,17 @@ a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
       var onChange = function () { updateThemeBtn(); render(); };
       if (mq.addEventListener) mq.addEventListener('change', onChange);
+      var mqN = window.matchMedia('(max-width:700px)');
+      if (mqN.addEventListener) mqN.addEventListener('change', function () { render(); });
     }
     updateThemeBtn();
   }
 
+  function isPhone() { return !!(window.matchMedia && window.matchMedia('(max-width:959px)').matches); }
   function setRail(open, quiet) {
     $('#layout').classList.toggle('rail-closed', !open);
     $('#railBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
-    try { localStorage.setItem('cs-rail', open ? 'open' : 'closed'); } catch (e) {}
+    try { if (!isPhone()) localStorage.setItem('cs-rail', open ? 'open' : 'closed'); } catch (e) {}
     if (!quiet) {
       setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 320);
       if (!open) $('#railBtn').focus();
@@ -876,6 +919,8 @@ a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
     var T = themeColors();
     var yLabels = types.map(function (i) { return DATA.cell_types[i] + ' (n=' + DATA.n_cells[i] + ')'; });
     var yText = types.map(function (i, k) { var c = typeColor(DATA.cell_types[i]); return (c ? '<span style="color:' + c + '">●</span> ' : '') + yLabels[k]; });
+    var narrow = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
+    var yShort = types.map(function (i) { var nm = String(DATA.cell_types[i]), c = typeColor(nm); return (c ? '<span style="color:' + c + '">●</span> ' : '') + (nm.length > 8 ? nm.replace(/ ([^ ]*)$/, '<br>$1') : nm) + '<br><span style="color:' + T.muted + '">n=' + DATA.n_cells[i] + '</span>'; });
     var det = { x: [], y: [], size: [], color: [], hue: [], cd: [] };
     var zero = { x: [], y: [], cd: [] };
     var rawMax = 0;
@@ -960,9 +1005,9 @@ a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
         gridcolor: T.line, zeroline: false, showline: false, tickfont: { size: 14 }
       },
       yaxis: {
-        type: 'category', categoryorder: 'array', categoryarray: yLabels, tickmode: 'array', tickvals: yLabels, ticktext: yText,
+        type: 'category', categoryorder: 'array', categoryarray: yLabels, tickmode: 'array', tickvals: yLabels, ticktext: narrow ? yShort : yText,
         range: [yLabels.length - 0.4, -0.6], automargin: true, fixedrange: true,
-        gridcolor: T.line, zeroline: false, showline: false, tickfont: { size: 13 }
+        gridcolor: T.line, zeroline: false, showline: false, tickfont: { size: narrow ? 12 : 13 }
       }
     };
     var config = {
@@ -972,7 +1017,7 @@ a,.link,details.defs summary,.panel details.more summary{color:var(--stain)}
     };
 
     plotEl.setAttribute('aria-label', 'Dot plot of ' + genes.length + ' genes across ' + types.length + ' cell types. Use the Table view for exact values.');
-    plotEl.style.minWidth = Math.max(0, genes.length * 66 + 260) + 'px';
+    plotEl.style.minWidth = Math.max(0, narrow ? genes.length * 50 + 112 : genes.length * 66 + 260) + 'px';
     Plotly.react(plotEl, traces, layout, config).then(function () {
       if (plotEl.removeAllListeners) plotEl.removeAllListeners('plotly_click');
       plotEl.on('plotly_click', onDotClick);
